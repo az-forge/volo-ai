@@ -159,17 +159,23 @@ release target because the OmniVoice/PyTorch runtime dependencies cannot be
 installed by the Intel build job. Each published bundle is named
 `volo-ai_<tag>_<os>_<arch>.<bundle-extension>`. The workflow stages all three
 target artifact sets on a draft release and publishes it only after every build
-and upload succeeds. The published description comes from `release.md` in the
-tagged commit. Linux installers use CPU-only PyTorch. A separate Linux x64 job
-builds the optional CUDA sidecar in PyInstaller onedir mode, creates a PAX tar
-archive, and splits it into checksummed release assets with a version-matched
-manifest. The app downloads and extracts that archive into app data only after
-the user installs NVIDIA support from Settings. The website lists only
-installer assets. A failed run can resume an existing draft; rerunning a tag
-with an already published release leaves that release unchanged.
+and upload succeeds. Each release also publishes `latest.json` (version plus
+per-target URL and SHA-256), `install.sh`, `install.ps1`, and a macOS
+`.app.tar.gz`; the curl installers read `latest.json` and install into
+user-level directories without Gatekeeper prompts. The published description
+comes from `release.md` in the tagged commit. Linux installers use CPU-only
+PyTorch. A separate Linux x64 job builds the optional CUDA sidecar in
+PyInstaller onedir mode, creates a PAX tar archive, and splits it into
+checksummed release assets with a version-matched manifest. The app downloads
+and extracts that archive into app data only after the user installs NVIDIA
+support from Settings. The website lists only installer assets. A failed run
+can resume an existing draft; rerunning a tag with an already published
+release leaves that release unchanged.
 
 Release checklist before publishing:
 
+- Run the curl installers on macOS and Linux, and `install.ps1` on Windows, and
+  confirm they install and update without prompts.
 - Launch a CI-built installer on Windows and on Linux (AppImage), and a
   quarantined macOS download, and confirm the engine comes online on each.
 - If a Windows build cannot spawn the sidecar from the shared scope path, add
@@ -184,9 +190,9 @@ requires an app restart to activate or remove the runtime. GPU health failures
 fall back to CPU and appear in local diagnostics. Logs keeps a bounded local
 history and exports a redacted JSON report only after the user chooses Export;
 it excludes request text, generated audio, and voice content. Packages are
-unsigned and not notarized, so macOS Gatekeeper may warn about or block the app,
-including with an “app is damaged” message on Apple Silicon. Keep using the
-manual host build commands below for local packaging.
+ad-hoc signed but not notarized, so macOS Gatekeeper may warn about or block a
+quarantined download. Keep using the manual host build commands below for local
+packaging.
 
 ```sh
 npm --prefix apps/desktop run build

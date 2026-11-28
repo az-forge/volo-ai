@@ -10,6 +10,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 from packaging.requirements import Requirement
@@ -242,6 +243,15 @@ def _stage_linux_ffmpeg(ffmpeg: Path, stage_dir: Path) -> list[tuple[Path, str]]
     return staged
 
 
+def _normalize_macos_names(root: Path) -> None:
+    """Store filenames in NFD so the ad-hoc signature survives an HFS+ DMG."""
+    for dirpath, dirnames, filenames in os.walk(root, topdown=False):
+        for name in dirnames + filenames:
+            normalized = unicodedata.normalize("NFD", name)
+            if normalized != name:
+                os.rename(os.path.join(dirpath, name), os.path.join(dirpath, normalized))
+
+
 def host_triple() -> str:
     output = subprocess.check_output(["rustc", "-vV"], text=True)
     for line in output.splitlines():
@@ -410,6 +420,8 @@ def main() -> int:
         if not audiocpp_destination.name.endswith(".exe"):
             audiocpp_destination.chmod(audiocpp_destination.stat().st_mode | 0o111)
         print(audiocpp_destination)
+    if target.endswith("apple-darwin"):
+        _normalize_macos_names(destination)
     return 0
 
 

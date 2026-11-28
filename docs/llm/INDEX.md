@@ -97,6 +97,12 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
   GitHub Ideas and the repository for manual starring; header/footer branding
   and the browser icon use the supplied Volo logo. A Ko-fi Floating Button is
   available across the localized web pages and opens the Volo AI support panel.
+- [x] Curl installers — `install.sh` installs the macOS (Apple Silicon)
+  `.app.tar.gz` into `~/Applications` after `codesign --verify --deep --strict`,
+  or the Linux AppImage into `~/.local/share/volo-ai` with a `volo-ai` command
+  and desktop entry; `install.ps1` runs the Windows installer silently. Releases
+  publish `latest.json` with each target's URL and SHA-256 plus both scripts.
+  See the [architecture overview](architecture/overview.md).
 - [x] Desktop local REST API — Settings starts and stops an opt-in API bound to
   `127.0.0.1:8765`; it reuses the MCP tools and app data and stops with the
   desktop sidecar. See the [API reference](../desktop-local-api.md) for routes

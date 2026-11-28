@@ -346,6 +346,20 @@ jobs:
               print(f"Staged {package} as {destination}")
           PY
 
+      - name: Package the macOS app archive
+        if: matrix.os == 'macos'
+        shell: bash
+        run: |
+          archive="release-assets/volo-ai_${RELEASE_TAG}_macos_arm64.app.tar.gz"
+          COPYFILE_DISABLE=1 tar --no-mac-metadata -czf "$archive" \
+            -C apps/desktop/src-tauri/target/release/bundle/macos "Volo AI.app"
+          size=$(stat -f%z "$archive")
+          if [[ "$size" -le 0 || "$size" -ge 2147483648 ]]; then
+            echo "Invalid macOS app archive size: $size bytes" >&2
+            exit 1
+          fi
+          echo "Staged $archive ($size bytes)"
+
       - name: Upload ${{ matrix.os }} ${{ matrix.arch }} bundles
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -376,6 +390,15 @@ jobs:
           pattern: release-*
           path: release-assets
           merge-multiple: true
+
+      - name: Generate installer manifest and stage install scripts
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python scripts/release_manifest.py release-assets \
+            --version "${RELEASE_TAG#v}" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
+          cp distribution/install.sh distribution/install.ps1 release-assets/
 
       - name: Verify installers and CUDA runtime assets
         env:

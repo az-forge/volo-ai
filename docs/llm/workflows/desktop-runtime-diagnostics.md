@@ -177,7 +177,9 @@ frontend events in an explicitly incomplete report.
   `OSError`.
 - `tests/test_package_cuda_runtime.py` checks onedir PAX archiving, splitting,
   part and archive hashes, unsafe archive rejection, release target validation,
-  and missing installer targets.
+  missing installer targets, allowed installer metadata, and unknown assets.
+- `tests/test_release_manifest.py` checks the installer manifest URLs and
+  SHA-256 values, missing assets, invalid versions, and symlinked assets.
 - `tests/test_build_sidecar.py` checks the onedir staging layout with the
   audio.cpp CLI inside the folder, Windows executable naming, and the CUDA
   build's onedir tree staged outside Tauri without audio.cpp.
@@ -196,12 +198,16 @@ frontend events in an explicitly incomplete report.
 - `requirements-linux-cuda.txt`
 - `scripts/build_sidecar.py`
 - `scripts/package_cuda_runtime.py`
+- `scripts/release_manifest.py`
+- `distribution/install.sh`
+- `distribution/install.ps1`
 - `src/tts_mcp/desktop.py`
 - `src/tts_mcp/desktop_runtime.py`
 - `src/tts_mcp/desktop_diagnostics.py`
 - `src/tts_mcp/engine.py`
 - `tests/test_build_sidecar.py`
 - `tests/test_package_cuda_runtime.py`
+- `tests/test_release_manifest.py`
 - `tests/test_desktop.py`
 - `tests/test_desktop_runtime.py`
 - `tests/test_desktop_diagnostics.py`

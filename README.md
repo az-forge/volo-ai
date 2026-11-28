@@ -7,6 +7,27 @@ for release builds.
 [Đọc README bằng tiếng Việt](README.vi.md) · [Download the latest stable release
 for macOS (Apple Silicon), Windows x64, or Linux x64](https://voloai.n2q.site/).
 
+## Install a release
+
+macOS (Apple Silicon) and Linux (x86_64):
+
+```sh
+curl -fsSL https://github.com/az-forge/volo-ai/releases/latest/download/install.sh | sh
+```
+
+Windows (x86_64), in PowerShell:
+
+```powershell
+irm https://github.com/az-forge/volo-ai/releases/latest/download/install.ps1 | iex
+```
+
+The scripts download the latest GitHub release, verify its SHA-256 (and the
+macOS app signature), and install without Gatekeeper prompts: `Volo AI.app` in
+`~/Applications` on macOS, the AppImage plus a `volo-ai` command and desktop
+entry on Linux, and the per-user installer on Windows. Run the same command
+again to update. Manual installers remain on the
+[releases page](https://github.com/az-forge/volo-ai/releases).
+
 ## Current release scope
 
 - Download OmniVoice assets on first launch with progress feedback.
@@ -280,6 +301,8 @@ must match all three versions, and its commit must contain non-empty release
 notes. CI builds macOS ARM64, Windows x64, and Linux x64 packages; Intel macOS
 is not an official desktop release target. It publishes the GitHub Release
 with that tagged `release.md` only after every build and asset upload succeeds.
+The workflow also publishes `latest.json`, `install.sh`, `install.ps1`, and a
+macOS `.app.tar.gz` for the curl installers.
 Linux installers use CPU-only PyTorch. Users can install the matching optional
 NVIDIA runtime from Settings; it requires internet and a compatible NVIDIA GPU
 and driver. CPU synthesis remains available during download, and a restart
@@ -288,7 +311,8 @@ on CPU and records the reason in Logs. Diagnostic reports stay local until the
 user exports them; they exclude request text, generated audio, and voice content,
 and redact the home folder path. Packages include the native sidecar,
 audio.cpp CLI, and FFmpeg, but not model weights or app data. macOS packages are
-unsigned and may trigger Gatekeeper warnings. See
+ad-hoc signed but not notarized, so Gatekeeper may still warn about a
+quarantined download. See
 [`docs/desktop-development.md`](docs/desktop-development.md#build-the-desktop-app)
 for target details and manual host builds.
 

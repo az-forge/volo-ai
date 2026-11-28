@@ -285,6 +285,13 @@ build_tauri() {
   npm install --prefix apps/desktop
   info "Building Tauri desktop bundles"
   npm --prefix apps/desktop run tauri build
+  if [[ "$LOCAL_BUILD_OS" == "macos" ]]; then
+    local app="${BUNDLE_ROOT}/macos/Volo AI.app"
+    [[ -d "$app" ]] || die "the Tauri build finished but ${app} was not created"
+    codesign --verify --deep --strict "$app" \
+      || die "the macOS bundle at ${app} has no valid code signature; tauri.conf.json must keep bundle.macOS.signingIdentity = '-' so macOS accepts the app"
+    info "Verified ad-hoc code signature on ${app}"
+  fi
 }
 
 print_bundles() {

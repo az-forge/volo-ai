@@ -69,8 +69,10 @@ the Python worker as a Tauri sidecar and stores model/audio data locally.
   x64, and Linux x64 packages. Intel macOS is not an official desktop release
   target. Linux packages use CPU-only PyTorch; a separate job builds a
   version-matched CUDA sidecar and publishes it as a checksummed manifest and
-  split payload assets. The publisher verifies installer targets and runtime
-  assets before publishing a GitHub Release with the tagged notes.
+  split payload assets. The publisher also stages `latest.json`, `install.sh`,
+  `install.ps1`, and a macOS `.app.tar.gz` for the curl installers, verifies
+  installer targets and runtime assets, and publishes a GitHub Release with the
+  tagged notes.
 - `apps/web/app/(default)/page.tsx` redirects `/` to `/vi`; the localized
   Next.js app serves `/en` and `/vi` with matching document languages and
   metadata. Its download page supports the same macOS ARM64, Windows x64, and
@@ -87,7 +89,8 @@ the Python worker as a Tauri sidecar and stores model/audio data locally.
   URLs before rendering download links. GitHub's no-release response, API
   failures, and platforms without a matching asset have separate localized
   states; valid links point directly to GitHub installer assets. Its asset-name
-  filter ignores the auxiliary CUDA manifest and payload parts.
+  filter ignores the auxiliary CUDA manifest and payload parts, plus
+  `latest.json`, the installer scripts, and the curl-only `.app.tar.gz` archive.
 - The website also serves localized `/en/changelog` and `/vi/changelog` pages
   whose entries come from the repository-root `changelog.md`. Strict
   `## vMAJOR.MINOR.PATCH` headings delimit entries in file order; invalid
@@ -302,6 +305,14 @@ The website's changelog instead reads the cumulative repository-root
 `changelog.md`, which release preparation updates alongside `release.md` with a
 new `## vX.Y.Z` entry per release.
 Installers exclude model weights and app data, which are prepared on first use.
+The release also publishes curl installers. `install.sh` downloads the macOS
+`.app.tar.gz`, verifies `codesign --verify --deep --strict`, and installs
+`Volo AI.app` in `~/Applications`; on Linux it installs the AppImage under
+`~/.local/share/volo-ai` with a `volo-ai` symlink and desktop entry.
+`install.ps1` runs the Windows NSIS installer silently. Both read `latest.json`,
+which records the version and each target's URL and SHA-256. `curl` downloads
+are not quarantined, so macOS does not show Gatekeeper's unidentified-developer
+prompt.
 Linux installers bundle CPU-only PyTorch; the optional CUDA sidecar downloads
 from the same versioned release and is installed below app data after a user
 action. `yt-dlp` is a packaged runtime dependency for video transcription;
@@ -310,7 +321,7 @@ after each handled request, and neither source URLs nor transcripts are
 persisted. Desktop diagnostic history is stored locally in bounded files/browser
 storage; a user-triggered report redacts the home path and excludes request and
 generated content.
-Release packages are unsigned and are not notarized.
+Release packages are ad-hoc signed but are not notarized.
 The app interface supports English and Vietnamese through `i18next` and
 `react-i18next`; the app locale is stored as `volo-ai.app-language`, while the
 synthesis target remains `volo-ai.synthesis-language`.
@@ -338,6 +349,10 @@ synthesis target remains `volo-ai.synthesis-language`.
 - `tests/test_desktop_vieneu.py`
 - `tests/test_build_sidecar.py`
 - `tests/test_package_cuda_runtime.py`
+- `tests/test_release_manifest.py`
+- `scripts/release_manifest.py`
+- `distribution/install.sh`
+- `distribution/install.ps1`
 - `tests/test_desktop_runtime.py`
 - `tests/test_desktop_diagnostics.py`
 - `scripts/build_sidecar.py`
