@@ -1838,6 +1838,33 @@ class DesktopWorkerTests(unittest.TestCase):
         self.assertTrue(kwargs["normalize_text"])
         self.assertEqual(kwargs["generation_config"]["audio_chunk_duration"], 12.0)
 
+    def test_synthesize_defaults_steps_to_16(self):
+        engine = Mock()
+        engine.generate.return_value = object()
+        output_dir = Path(tempfile.mkdtemp())
+        try:
+            with (
+                patch("tts_mcp.desktop.OUTPUT_DIR", output_dir),
+                patch("tts_mcp.desktop.save_audio", return_value=str(output_dir / "result.wav")),
+            ):
+                response = dispatch_request(
+                    {
+                        "id": "default-steps",
+                        "type": "synthesize",
+                        "provider": "omnivoice",
+                        "text": "hello",
+                        "voice": "design",
+                        "instruct": "female, warm",
+                        "format": "wav",
+                    },
+                    engine,
+                )
+        finally:
+            output_dir.rmdir()
+
+        self.assertTrue(response["ok"])
+        self.assertEqual(engine.generate.call_args.kwargs["num_step"], 16)
+
     def test_design_requires_non_empty_instruction(self):
         engine = Mock()
         for instruct in (None, " "):

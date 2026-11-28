@@ -285,7 +285,7 @@ def _synthesize(
     if not 0.25 <= speed <= 4.0:
         raise ValueError("Speed must be between 0.25 and 4.0")
 
-    steps = request.get("steps", 32)
+    steps = request.get("steps", 16)
     if isinstance(steps, bool) or not isinstance(steps, int) or steps <= 0:
         raise ValueError("Steps must be a positive integer")
     duration_value = request.get("duration")

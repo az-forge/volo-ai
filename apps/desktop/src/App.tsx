@@ -279,7 +279,7 @@ type VieNeuDraft = {
 
 const DEFAULT_ADVANCED: AdvancedDraft = {
   duration: "",
-  steps: "32",
+  steps: "16",
   guidance_scale: "2.0",
   t_shift: "0.1",
   position_temperature: "5.0",
