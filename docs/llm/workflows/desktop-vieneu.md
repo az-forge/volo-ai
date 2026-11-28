@@ -2,27 +2,59 @@
 
 ## Requirements
 
-### DVP-dual-model-readiness
+### DVP-default-provider
 
-The desktop UI SHALL keep the synthesis workspace unavailable until both
-providers are ready and prepare every provider with missing model assets
-concurrently after one explicit setup action.
+The desktop UI SHALL select VieNeu on a new install and keep a stored provider choice, or OmniVoice when it is already ready and no choice is stored, on an existing install.
 
-#### Scenario: prepare both providers on first run
+#### Scenario: new install
 
-- GIVEN either or both providers are not ready
-- WHEN the user starts model preparation from the first-run screen
-- THEN the app starts preparation for each provider with missing model assets
-  concurrently and keeps the synthesis workspace unavailable until both
-  providers report model, runtime, and preprocessing readiness
+- GIVEN no provider choice is stored and OmniVoice is not ready
+- WHEN the first sidecar status arrives
+- THEN VieNeu is stored and selected, and a later OmniVoice download does not change the selection
 
-#### Scenario: reuse ready model assets
+#### Scenario: install from before the default changed
 
-- GIVEN a provider's complete model assets are already available in app data
-- WHEN the user starts model preparation from the first-run screen
-- THEN the app skips preparation for that provider and reuses its saved assets
+- GIVEN no provider choice is stored and the OmniVoice model is ready
+- WHEN the first sidecar status arrives
+- THEN OmniVoice is stored and stays the selected provider
 
-Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/lib/sidecar.ts`, `src/tts_mcp/desktop.py`, `src/tts_mcp/engine.py`, `src/tts_mcp/desktop_vieneu.py`, `tests/test_desktop.py`
+#### Scenario: stored choice
+
+- GIVEN a provider choice is stored
+- WHEN the app starts
+- THEN that choice is kept
+
+Evidence: `apps/desktop/src/App.tsx`
+
+### DVP-omnivoice-fit
+
+The desktop setup screen SHALL show OmniVoice's download size with a fit label from the sidecar hardware snapshot, recommended on Apple Silicon with at least 16 GB RAM or NVIDIA with at least 8 GB VRAM, not recommended on other probed hardware, and absent when the probe failed, without blocking OmniVoice on any hardware.
+
+#### Scenario: strong machine
+
+- GIVEN the hardware snapshot reports Apple Silicon with 16 GB or more RAM
+- WHEN the setup screen lists OmniVoice
+- THEN it shows the download size and a recommended label
+
+#### Scenario: other probed hardware
+
+- GIVEN the hardware snapshot succeeded and reports neither strong condition
+- WHEN the setup screen lists OmniVoice
+- THEN it shows the download size and a not-recommended label, and the download button still works
+
+#### Scenario: probe failed
+
+- GIVEN the hardware snapshot reports `probe_ok` false or is absent
+- WHEN the setup screen lists OmniVoice
+- THEN it shows the download size and no fit label
+
+#### Scenario: NVIDIA without the CUDA runtime
+
+- GIVEN the fit is recommended because of an NVIDIA GPU and OmniVoice reports a backend other than `cuda`
+- WHEN the setup screen lists OmniVoice
+- THEN it notes that the NVIDIA runtime must be installed in Settings for OmniVoice to run fast
+
+Evidence: `apps/desktop/src/lib/app-helpers.ts`, `apps/desktop/src/components/views/SetupView.tsx`, `apps/desktop/src/lib/sidecar.ts`
 
 ### DVP-profile-availability
 
@@ -49,6 +81,36 @@ only after the user explicitly starts preparation.
 - THEN the app stores the selection and does not download model assets
 
 Evidence: `apps/desktop/src/App.tsx`, `tests/test_desktop_vieneu.py`
+
+### DVP-provider-readiness-gate
+
+The desktop UI SHALL keep the synthesis workspace unavailable until the selected provider is ready and prepare only the providers the user explicitly asks to download.
+
+#### Scenario: open the workspace with only the selected provider ready
+
+- GIVEN VieNeu is selected and ready and OmniVoice is not ready
+- WHEN the user opens the synthesis workspace
+- THEN the workspace is available and no OmniVoice download starts
+
+#### Scenario: selected provider not ready
+
+- GIVEN the selected provider is not ready
+- WHEN the user opens the synthesis workspace
+- THEN the setup screen marks that provider as needed, lists the other provider as optional, and offers a separate download action for each
+
+#### Scenario: reuse ready model assets
+
+- GIVEN a provider's complete model assets are already available in app data
+- WHEN the user starts model preparation for that provider
+- THEN the app skips downloading and reuses its saved assets
+
+#### Scenario: a provider that is not ready cannot be selected
+
+- GIVEN a provider is not ready
+- WHEN the user opens the workspace provider toggle or the Settings provider list
+- THEN that provider cannot be selected and the reason is shown
+
+Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/components/views/SetupView.tsx`, `apps/desktop/src/components/views/WorkspaceView.tsx`, `apps/desktop/src/components/views/SettingsView.tsx`
 
 ### DVP-provider-selection
 
@@ -99,7 +161,7 @@ OmniVoice only.
 
 - GIVEN the user opens the desktop workspace
 - WHEN the provider selector is displayed
-- THEN it offers OmniVoice and VieNeu with OmniVoice selected by default
+- THEN it offers OmniVoice and VieNeu with VieNeu selected by default on a new install
 
 #### Scenario: generate through the standalone CLI
 
@@ -247,9 +309,11 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
 ## Flow
 
 1. The UI asks the sidecar for `status`, displays both providers, and persists
-   the selected provider as `volo-ai.provider`. The default selection is
-   OmniVoice. The synthesis workspace remains unavailable until both providers
-   report model, runtime, and preprocessing readiness. Status also reports each
+   the selected provider as `volo-ai.provider`. A new install selects VieNeu;
+   an install with no stored choice selects OmniVoice when its model is already
+   ready. The synthesis workspace is available when the selected provider
+   reports model, runtime, and preprocessing readiness; Transcribe is available
+   when OmniVoice is ready. Status also reports each
    provider's compute backend — OmniVoice's detected device and VieNeu's
    CPU-only backend — plus best-effort engine peak RSS and GPU memory once a
    model is loaded, without triggering a model load. On Windows the packaged
@@ -258,15 +322,15 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
    importing torch; other platforms and uncertain builds fall back to exact
    `_detect_device()` detection. MCP provider behavior
    is documented in the [MCP voice library](mcp-voice-library.md).
-2. The user starts one preparation action from the first-run screen. The UI
-   sends concurrent `prepare_model` requests only for providers with incomplete
-   model assets and shows progress separately for each provider. The sidecar
-   allows one active preparation per provider, so OmniVoice and VieNeu can
-   download together while duplicate downloads for one provider are rejected.
-   Existing complete assets are reused. VieNeu downloads its pinned GGUF,
-   manifest, listed preset assets, and CAM++ speaker encoder; progress and
-   cancellation use the JSONL stream. Settings can still prepare one provider
-   on demand.
+2. The setup screen lists the needed provider first and marks the other as
+   optional. Each provider has its own download action, size, progress, and
+   error; the UI sends `prepare_model` only for the provider the user asks to
+   download. The sidecar allows one active preparation per provider, so
+   OmniVoice and VieNeu can download together when the user starts both while
+   duplicate downloads for one provider are rejected. Existing complete assets
+   are reused. VieNeu downloads its pinned GGUF, manifest, listed preset assets,
+   and CAM++ speaker encoder; progress and cancellation use the JSONL stream.
+   Settings can still prepare one provider on demand.
 3. For synthesis, the sidecar validates the requested provider and voice mode.
    Direct presets and seeded VieNeu profiles use their manifest ID. When
    OmniVoice is selected, a seeded profile uses its stored reference WAV and
@@ -314,9 +378,9 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
 
 - VieNeu preparation downloads the pinned repository assets declared by
   `src/tts_mcp/desktop_vieneu.py`.
-- First-run preparation uses the existing app-data model directories and can
-  download missing OmniVoice and VieNeu assets at the same time. Complete
-  provider assets are skipped by each provider's readiness check.
+- Per-provider preparation uses the existing app-data model directories and can
+  download OmniVoice and VieNeu assets at the same time when the user starts
+  both. Complete provider assets are skipped by each provider's readiness check.
 - Reference files are normalized by FFmpeg to mono, 48 kHz PCM WAV in a
   temporary directory. The temporary file is removed after the CLI call.
 - Each VieNeu synthesis starts the bundled or configured CPU `audiocpp_cli`.
@@ -369,10 +433,10 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
 - An invalid manifest exposes no preset list. Invalid or incomplete assets
   remain not-ready and can be retried; cancellation leaves valid partial files
   available for retry.
-- First-run setup stays visible until both providers report ready. A download
-  error is shown for its provider and can be retried; a second active download
-  for the same provider returns `busy` while downloads for the other provider
-  remain independent.
+- The setup screen stays visible while the selected provider (or OmniVoice for
+  Transcribe) is not ready. A download error is shown for its provider and can
+  be retried; a second active download for the same provider returns `busy`
+  while downloads for the other provider remain independent.
 - Missing audio.cpp runtime or VieNeu preprocessing is reported in status. A
   missing CLI output or unreadable/non-48 kHz WAV fails synthesis, and an
   incomplete final output is removed.
@@ -441,3 +505,7 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
 - `tests/test_cli.py`
 - `tests/test_engine.py`
 - `.github/workflows/release.yml`
+- `apps/desktop/src/lib/app-helpers.ts`
+- `apps/desktop/src/components/views/SetupView.tsx`
+- `apps/desktop/src/components/views/WorkspaceView.tsx`
+- `apps/desktop/src/components/views/SettingsView.tsx`

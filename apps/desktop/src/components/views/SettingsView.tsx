@@ -420,6 +420,7 @@ function SettingsView({
                     {providerChoices.map(([id, label]) => {
                       const status = providers?.[id];
                       const isActive = selectedProvider === id;
+                      const isReady = providerIsReady(status);
                       const isInstalling = preparingProviders.includes(id);
                       return (
                         <div
@@ -441,7 +442,8 @@ function SettingsView({
                             <Button
                               size="sm"
                               variant={isActive ? "secondary" : "ghost"}
-                              disabled={isActive}
+                              disabled={isActive || !isReady}
+                              title={!isReady ? copy.providerNotReadyHint : undefined}
                               onClick={() => onSelectProvider(id)}
                             >
                               {isActive ? copy.activeProvider : copy.selectProvider}

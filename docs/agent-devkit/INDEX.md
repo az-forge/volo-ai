@@ -2,9 +2,11 @@
 
 ## Changes
 
+- [Default to VieNeu and offer OmniVoice by hardware fit — Issue #29](changes/2026-11-28-29-vieneu-default-provider/design.md) — [tasks](changes/2026-11-28-29-vieneu-default-provider/tasks.md), [wiki delta](changes/2026-11-28-29-vieneu-default-provider/delta.md)
 - [Desktop UI/UX overhaul — Studio Console — Issue #26](changes/2026-11-28-26-desktop-uiux-overhaul/design.md) — [tasks](changes/2026-11-28-26-desktop-uiux-overhaul/tasks.md)
 
 ## Archived changes
+- [Hardware snapshot in sidecar status](changes/archive/2026-11-28-hardware-snapshot/delta.md)
 - [Safe OS error details in diagnostics — Issue #21](changes/archive/2026-10-25-21-os-error-diagnostics/delta.md)
 - [First-run model diagnostics — Issue #15](changes/archive/2026-10-24-15-first-run-diagnostics/delta.md)
 - [Desktop responsiveness and resource visibility](changes/archive/2026-10-23-desktop-perf-visibility/design.md) — [tasks](changes/archive/2026-10-23-desktop-perf-visibility/tasks.md), [wiki delta](changes/archive/2026-10-23-desktop-perf-visibility/delta.md)

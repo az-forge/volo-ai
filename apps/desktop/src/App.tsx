@@ -162,9 +162,9 @@ function readSynthesisLanguage(): Language {
 }
 
 function readProvider(): ProviderId {
-  return typeof window !== "undefined" && localStorage.getItem("volo-ai.provider") === "vieneu"
-    ? "vieneu"
-    : "omnivoice";
+  return typeof window !== "undefined" && localStorage.getItem("volo-ai.provider") === "omnivoice"
+    ? "omnivoice"
+    : "vieneu";
 }
 
 function srtFileName(title: string): string {
@@ -250,6 +250,7 @@ function App() {
   >("none");
   const bundledSeedImportStarted = useRef(false);
   const vieneuAutoSeedStarted = useRef(false);
+  const providerDefaultApplied = useRef(false);
   const renderCancelled = useRef(false);
   const lastView = useRef<AppView>(view);
   const sidecarStopped = useRef(false);
@@ -513,10 +514,6 @@ function App() {
     providerIsReady(providerStatuses.omnivoice) &&
     providerIsReady(providerStatuses.vieneu),
   );
-  const canPrepareAllModels =
-    !providerStatuses ||
-    !providerStatuses.omnivoice.model_ready ||
-    !providerStatuses.vieneu.model_ready;
   const modelReady = providerStatuses
     ? providerIsReady(providerStatuses[provider])
     : provider === "omnivoice" && Boolean(engineStatus?.model_ready);
@@ -524,6 +521,22 @@ function App() {
     ? providerIsReady(providerStatuses.omnivoice)
     : Boolean(engineStatus?.model_ready);
   const presetVoices = engineStatus?.providers?.vieneu?.preset_voices ?? [];
+
+  useEffect(() => {
+    if (providerDefaultApplied.current || !engineStatus) return;
+    providerDefaultApplied.current = true;
+    if (localStorage.getItem("volo-ai.provider")) return;
+    const next: ProviderId = providerStatuses?.omnivoice?.model_ready ? "omnivoice" : "vieneu";
+    localStorage.setItem("volo-ai.provider", next);
+    setProvider(next);
+    if (next === "omnivoice") {
+      setMode("auto");
+      setSelectedVoice("auto");
+    } else {
+      setMode("preset");
+      setSelectedVoice(engineStatus.providers?.vieneu?.default_voice ?? "");
+    }
+  }, [engineStatus, providerStatuses]);
   const visibleUpdate =
     updateResult?.kind === "available" && updateResult.tag !== dismissedUpdateTag
       ? updateResult
@@ -714,13 +727,6 @@ function App() {
     await prepareModels([target]);
   }
 
-  async function prepareBothModels() {
-    const targets = (["omnivoice", "vieneu"] as ProviderId[]).filter(
-      (target) => !providerStatuses?.[target].model_ready,
-    );
-    await prepareModels(targets);
-  }
-
   async function refreshModelStatus() {
     await statusQuery.refetch();
   }
@@ -829,6 +835,7 @@ function App() {
   }
 
   function changeProvider(next: ProviderId) {
+    if (providerStatuses && !providerIsReady(providerStatuses[next])) return;
     setProvider(next);
     localStorage.setItem("volo-ai.provider", next);
     navigateTo("workspace");
@@ -1453,14 +1460,10 @@ function App() {
     }
   }
 
-  if (
-    !allProvidersReady &&
-    view !== "profiles" &&
-    view !== "history" &&
-    view !== "settings" &&
-    view !== "logs" &&
-    !(view === "transcribe" && omniVoiceReady)
-  )
+  const setupBlocked =
+    (view === "workspace" && !modelReady) || (view === "transcribe" && !omniVoiceReady);
+
+  if (setupBlocked)
     return (
       <>
         {visibleUpdate && (
@@ -1481,14 +1484,17 @@ function App() {
           progressEvents={modelProgress}
           providerErrors={modelPreparationErrors}
           preparingProviders={preparingProviders}
-          isPreparing={isPreparing}
           isCancelling={isCancelling}
           setupError={setupError ?? modelStatusError}
-          canPrepare={canPrepareAllModels}
+          neededProvider={view === "transcribe" ? "omnivoice" : provider}
+          transcribeNeeded={view === "transcribe"}
+          hardware={engineStatus?.hardware}
+          omniBackend={providerStatuses?.omnivoice?.backend}
           omniVoiceReady={omniVoiceReady}
           engineFailed={!engineStatus && statusQuery.isError}
           onRetryEngine={() => void refreshModelStatus()}
-          onPrepareAll={() => void prepareBothModels()}
+          onPrepareProvider={(target) => void prepareModel(target)}
+          onSwitchProvider={changeProvider}
           onCancel={() => void cancelModelPreparation()}
           onOpenProfiles={() => navigateTo("profiles")}
           onOpenHistory={() => navigateTo("history")}

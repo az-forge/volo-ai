@@ -1,6 +1,6 @@
 import type { McpClientId } from "@/lib/app-types";
 import type { UiCopy } from "@/lib/i18n";
-import type { Language, ProviderStatus, VoiceProfile } from "@/lib/sidecar";
+import type { HardwareStatus, Language, ProviderStatus, VoiceProfile } from "@/lib/sidecar";
 
 export function providerIsReady(status: ProviderStatus | undefined): boolean {
   return Boolean(status?.model_ready && status.runtime_available && status.preprocessing_available);
@@ -88,4 +88,21 @@ export function preferredVoiceForLanguage(voices: VoiceProfile[], language: Lang
     voices.find((voice) => voice.kind !== "vieneu_preset" && voice.language === language)?.name ??
     "auto"
   );
+}
+
+export const APPLE_SILICON_MIN_RAM_GB = 16;
+export const NVIDIA_MIN_VRAM_GB = 8;
+
+export type HardwareFit = "strong" | "weak" | "unknown";
+
+export function hardwareFit(hardware: HardwareStatus | undefined): HardwareFit {
+  if (!hardware || !hardware.probe_ok) return "unknown";
+  const vendor = hardware.gpu?.vendor?.toLowerCase() ?? null;
+  if (vendor === "apple" && (hardware.ram_gb ?? 0) >= APPLE_SILICON_MIN_RAM_GB) {
+    return "strong";
+  }
+  if (vendor === "nvidia" && (hardware.gpu?.vram_gb ?? 0) >= NVIDIA_MIN_VRAM_GB) {
+    return "strong";
+  }
+  return "weak";
 }

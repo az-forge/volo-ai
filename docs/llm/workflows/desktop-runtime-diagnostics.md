@@ -2,6 +2,36 @@
 
 ## Requirements
 
+### DSET-hardware-snapshot
+
+The desktop sidecar `status` response SHALL include a `hardware` object that probes OS, architecture, total RAM, CPU thread count, GPU, and free disk space on the data directory, degrading each failed field independently to null and setting `probe_ok` to false exactly when `ram_gb` is null.
+
+#### Scenario: Apple Silicon
+
+- GIVEN the sidecar runs on macOS arm64
+- WHEN `status` is requested
+- THEN `hardware.gpu` reports `{"vendor": "apple", "name": null, "vram_gb": null}` and `ram_gb` reports total unified memory in GiB
+
+#### Scenario: NVIDIA GPU present
+
+- GIVEN the sidecar runs on Windows or Linux and `nvidia-smi` is available
+- WHEN `status` is requested
+- THEN `hardware.gpu` reports the first listed GPU's name and total memory converted from MiB to GiB
+
+#### Scenario: no GPU detected
+
+- GIVEN `nvidia-smi` is missing, times out, exits non-zero, or returns garbled output, or the platform has no GPU rule
+- WHEN `status` is requested
+- THEN `hardware.gpu` is null and the remaining fields are still populated
+
+#### Scenario: probe failure degrades to nulls
+
+- GIVEN one or more hardware probes fail
+- WHEN `status` is requested
+- THEN the failed fields are null, `probe_ok` is false only when `ram_gb` is null, and the response still succeeds
+
+Evidence: `src/tts_mcp/hardware.py`, `src/tts_mcp/desktop.py`, `tests/test_hardware.py`, `tests/test_desktop.py`
+
 ### DSET-linux-nvidia-runtime
 
 The desktop app SHALL keep Linux x64 on its bundled CPU runtime by default and
@@ -89,6 +119,19 @@ the user chooses Export, the app sends path-redacted frontend events to the
 sidecar for a combined report, then writes the JSON only to the destination
 chosen in the save dialog. If the sidecar request fails, it saves only the
 frontend events in an explicitly incomplete report.
+
+The `status` response also carries a `hardware` object. Its static fields —
+OS, architecture, total RAM, CPU thread count, and GPU — are probed once per
+sidecar process and cached, while free disk space on the data directory (or
+its nearest existing parent) is measured on every request. On Apple Silicon
+the GPU block reports a null name and VRAM because memory is unified with RAM;
+on Windows and Linux the sidecar runs `nvidia-smi` with a three-second
+timeout — without opening a console window on Windows — and keeps the first
+listed GPU, converting MiB to GiB. Missing, timed-out, failing, or garbled
+`nvidia-smi` output, and platforms without a GPU rule, report a null GPU.
+Each field degrades to null independently and `probe_ok` is false only when
+RAM could not be probed; the probe never imports Torch, performs no network
+or disk writes, and does not log GPU details.
 
 ## State changes
 
@@ -184,8 +227,13 @@ frontend events in an explicitly incomplete report.
   audio.cpp CLI inside the folder, Windows executable naming, and the CUDA
   build's onedir tree staged outside Tauri without audio.cpp.
 - `tests/test_desktop.py` checks failed model-preparation context, safe
-  `OSError` and wrapped-cause details in failed-request events, and JSONL
-  cancellation of an optional runtime install.
+  `OSError` and wrapped-cause details in failed-request events, the
+  `hardware` block shape in `status`, and JSONL cancellation of an optional
+  runtime install.
+- `tests/test_hardware.py` checks the Apple Silicon GPU block, NVIDIA CSV
+  parsing, missing, timed-out, failing, and garbled `nvidia-smi` output, RAM
+  probe failure, disk fallback to an existing parent, never-raising probes,
+  per-process caching of static fields, and the Windows no-window flag.
 
 ## Related
 
@@ -205,6 +253,7 @@ frontend events in an explicitly incomplete report.
 - `src/tts_mcp/desktop_runtime.py`
 - `src/tts_mcp/desktop_diagnostics.py`
 - `src/tts_mcp/engine.py`
+- `src/tts_mcp/hardware.py`
 - `tests/test_build_sidecar.py`
 - `tests/test_package_cuda_runtime.py`
 - `tests/test_release_manifest.py`
@@ -212,6 +261,7 @@ frontend events in an explicitly incomplete report.
 - `tests/test_desktop_runtime.py`
 - `tests/test_desktop_diagnostics.py`
 - `tests/test_engine.py`
+- `tests/test_hardware.py`
 - `apps/desktop/src/App.tsx`
 - `apps/desktop/src/lib/sidecar.ts`
 - `apps/desktop/src/lib/diagnostics.ts`

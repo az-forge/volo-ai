@@ -112,6 +112,17 @@ export type StatusResult = {
     peak_rss_bytes: number | null;
     gpu_memory_bytes: number | null;
   };
+  hardware?: HardwareStatus;
+};
+
+export type HardwareStatus = {
+  os: string | null;
+  arch: string | null;
+  ram_gb: number | null;
+  cpu_threads: number | null;
+  gpu: { vendor: string; name: string | null; vram_gb: number | null } | null;
+  disk_free_gb: number | null;
+  probe_ok: boolean;
 };
 
 export type NvidiaRuntimeStatus = {

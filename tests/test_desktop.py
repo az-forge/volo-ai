@@ -113,6 +113,14 @@ class DesktopWorkerTests(unittest.TestCase):
         else:
             self.assertIsInstance(result["resources"]["peak_rss_bytes"], int)
         self.assertIsNone(result["resources"]["gpu_memory_bytes"])
+        hardware = result["hardware"]
+        self.assertEqual(
+            set(hardware),
+            {"os", "arch", "ram_gb", "cpu_threads", "gpu", "disk_free_gb", "probe_ok"},
+        )
+        self.assertIsInstance(hardware["probe_ok"], bool)
+        if hardware["ram_gb"] is not None:
+            self.assertIsInstance(hardware["ram_gb"], (int, float))
 
     def test_prepare_and_synthesis_require_known_provider(self):
         engine = Mock()

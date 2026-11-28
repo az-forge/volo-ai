@@ -1,3 +1,35 @@
+## 2026-11-28
+
+Source state at read time: working tree (uncommitted, on `cc5a4cea7387d1ab1b317a64fc41a3cb494e67a4`)
+
+- Page: `workflows/desktop-vieneu.md`
+  Sources:
+  - `apps/desktop/src/App.tsx`
+  - `apps/desktop/src/lib/app-helpers.ts`
+  - `apps/desktop/src/lib/sidecar.ts`
+  - `apps/desktop/src/components/views/SetupView.tsx`
+  - `apps/desktop/src/components/views/WorkspaceView.tsx`
+  - `apps/desktop/src/components/views/SettingsView.tsx`
+- Page: `workflows/desktop-video-transcription.md`
+  Sources:
+  - `apps/desktop/src/App.tsx`
+  - `apps/desktop/src/components/views/SetupView.tsx`
+- Page: `INDEX.md`
+  Sources:
+  - `docs/llm/workflows/desktop-vieneu.md`
+  - `docs/llm/workflows/desktop-video-transcription.md`
+
+- Page: `workflows/desktop-runtime-diagnostics.md`
+  Sources:
+  - `src/tts_mcp/hardware.py`
+  - `src/tts_mcp/desktop.py`
+  - `tests/test_hardware.py`
+  - `tests/test_desktop.py`
+  - `apps/desktop/src/lib/sidecar.ts`
+- Page: `INDEX.md`
+  Sources:
+  - `docs/llm/workflows/desktop-runtime-diagnostics.md`
+
 ## 2026-09-28
 
 Source commit at read time: `6b7c1d666c6a9f42d9ec0f48e203f11e008a9e7c`

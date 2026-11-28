@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, TextIO
 
 from tts_mcp.convert import save_audio
-from tts_mcp import desktop_diagnostics, desktop_runtime
+from tts_mcp import desktop_diagnostics, desktop_runtime, hardware
 
 if TYPE_CHECKING:
     from tts_mcp.api import ApiServer
@@ -864,6 +864,7 @@ def dispatch_request(
                         "peak_rss_bytes": _process_peak_rss(),
                         "gpu_memory_bytes": engine.gpu_memory_bytes(),
                     },
+                    "hardware": hardware.snapshot(DATA_DIR),
                     "providers": {
                         "omnivoice": {
                             "backend": status["device"],

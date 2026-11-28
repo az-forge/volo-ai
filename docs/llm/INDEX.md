@@ -37,8 +37,9 @@ source-backed deep coverage below. The remaining desktop behaviors are mapped
 in the architecture overview but do not yet have dedicated wiki feature pages:
 
 - [x] Desktop provider setup and offline synthesis — the desktop sidecar reports
-  both providers, the first-run screen prepares all missing providers
-  concurrently and blocks synthesis until both are ready, and Settings can
+  both providers; VieNeu is the new-install default and OmniVoice is optional
+  with a hardware fit label. The first-run screen downloads only the provider
+  the user asks for and gates synthesis on the selected provider; Settings can
   prepare one provider on request. Synthesis routes to OmniVoice or VieNeu.
   VieNeu has separate per-request sampler settings, and Voice Profiles can
   batch seed its validated catalog into provider-capable profiles; see the
@@ -85,7 +86,8 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
   playlists, over-60-minute or unavailable sources, downloads audio-only to
   a temporary directory with yt-dlp, normalizes it with bundled FFmpeg, and
   reuses the loaded Whisper pipeline. Transcribe requires OmniVoice/Whisper
-  readiness; synthesis still requires both providers. See
+  readiness and otherwise shows a sized OmniVoice install; synthesis is gated
+  on the selected provider. See
   [Desktop video transcription](workflows/desktop-video-transcription.md).
 - [ ] CLI generation and profile management — `tts_mcp/cli.py`.
 - [x] MCP provider setup and voice generation — `status` and `prepare_model`
@@ -120,7 +122,10 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
   failed GPU checks fall back to CPU. Logs is available during first-run setup
   before providers are ready and exports bounded, sanitized diagnostics only
   when requested, including failed-request context and an incomplete
-  frontend-only report if the sidecar cannot respond. See [Desktop runtime and
+  frontend-only report if the sidecar cannot respond. The `status` response
+  also reports a best-effort `hardware` block — OS, architecture, RAM, CPU
+  threads, GPU, and free disk — that degrades per field to null. See
+  [Desktop runtime and
   diagnostics](workflows/desktop-runtime-diagnostics.md).
 
 ## Sources
@@ -133,12 +138,14 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
 - `src/tts_mcp/cli.py`
 - `src/tts_mcp/server.py`
 - `src/tts_mcp/api.py`
+- `src/tts_mcp/hardware.py`
 - `tests/test_server.py`
 - `tests/test_api.py`
 - `tests/test_engine.py`
 - `tests/test_desktop.py`
 - `tests/test_desktop_runtime.py`
 - `tests/test_desktop_diagnostics.py`
+- `tests/test_hardware.py`
 - `tests/test_package_cuda_runtime.py`
 - `apps/desktop/src/App.tsx`
 - `apps/desktop/src/lib/update-check.ts`

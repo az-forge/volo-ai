@@ -153,7 +153,7 @@ Evidence: `src/tts_mcp/transcribe.py`, `src/tts_mcp/desktop.py`, `tests/test_des
 
 The desktop SHALL make the Transcribe view available when the local
 OmniVoice Whisper ASR provider is ready, regardless of VieNeu readiness,
-while keeping synthesis gated on both providers.
+and otherwise show the setup screen with a sized OmniVoice download action.
 
 #### Scenario: open transcription with VieNeu unavailable
 
@@ -162,19 +162,20 @@ while keeping synthesis gated on both providers.
 - THEN the transcription workflow is available without preparing VieNeu
   assets
 
-#### Scenario: keep synthesis gated
+#### Scenario: OmniVoice not ready
 
-- GIVEN OmniVoice/Whisper is ready and VieNeu is not ready
-- WHEN the user opens the synthesis workspace
-- THEN the existing both-provider setup gate remains in effect
+- GIVEN OmniVoice is not ready
+- WHEN the user opens Transcribe
+- THEN the setup screen marks OmniVoice as needed to continue, shows its download size, and offers its download action
 
-Evidence: `apps/desktop/src/App.tsx`
+Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/components/views/SetupView.tsx`
 
 ## Flow
 
 1. Transcribe is available when local OmniVoice/Whisper is ready, even if
    VieNeu is not; first-run setup shows a Transcribe action in that state.
-   Synthesis remains behind the both-provider setup gate. The Transcribe view
+   Synthesis is available when the selected provider is ready, and Transcribe
+   shows a sized OmniVoice install when it is not ready. The Transcribe view
    badges YouTube as the primary source and Facebook as a supported secondary
    source, and shows an authorization notice telling users to process only
    media they are allowed to use. The UI checks that the input is an HTTPS
@@ -314,3 +315,4 @@ Evidence: `apps/desktop/src/App.tsx`
 - `apps/desktop/src/lib/i18n.ts`
 - `pyproject.toml`
 - `scripts/build_sidecar.py`
+- `apps/desktop/src/components/views/SetupView.tsx`

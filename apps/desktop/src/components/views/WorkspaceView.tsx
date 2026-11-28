@@ -166,6 +166,10 @@ function WorkspaceView({
   onExport: () => void;
 }) {
   const isOmniVoice = provider === "omnivoice";
+  const hasUnreadyProvider = Boolean(
+    providerStatuses &&
+    (!providerIsReady(providerStatuses.omnivoice) || !providerIsReady(providerStatuses.vieneu)),
+  );
   const visibleVoices = isOmniVoice
     ? voices.filter((voice) => voice.kind !== "vieneu_preset" || Boolean(voice.ref_audio))
     : // VieNeu preset profiles duplicate the preset entries listed above them.
@@ -493,13 +497,27 @@ function WorkspaceView({
                       ["omnivoice", copy.providerOmni],
                       ["vieneu", copy.providerVieNeu],
                     ] as const
-                  ).map(([pId, label]) => (
-                    <ToggleGroupItem key={pId} value={pId} size="sm">
-                      {label}
-                    </ToggleGroupItem>
-                  ))}
+                  ).map(([pId, label]) => {
+                    const ready = providerIsReady(providerStatuses?.[pId]);
+                    return (
+                      <ToggleGroupItem
+                        key={pId}
+                        value={pId}
+                        size="sm"
+                        disabled={Boolean(providerStatuses) && !ready}
+                        title={!ready ? copy.providerNotReadyHint : undefined}
+                      >
+                        {label}
+                      </ToggleGroupItem>
+                    );
+                  })}
                 </ToggleGroup>
               </div>
+              {hasUnreadyProvider && (
+                <p className="mt-1.5 text-[11px] leading-4 text-(--muted-foreground)">
+                  {copy.providerNotReadyHint}
+                </p>
+              )}
             </div>
 
             <div>
