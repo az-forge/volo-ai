@@ -1,0 +1,23 @@
+tests/test_desktop.py
+  s_41102bf01a497d::t_7beca0e792f65c 1841-1867
+apps/desktop/src/App.tsx
+  s_41102bf01a497d::t_7beca0e792f65c 282
+src/tts_mcp/desktop.py
+  s_41102bf01a497d::t_7beca0e792f65c 288
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5343f751b9caa62bbf87f789ceb89d9a0f3bf15",
+  "prompts": {},
+  "sessions": {
+    "s_41102bf01a497d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf0eb8f1-9d5c-47ec-85be-b8a3667f1d5c",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    }
+  }
+}
