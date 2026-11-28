@@ -1,0 +1,74 @@
+distribution/install.sh
+  s_ef4c8e787c4a7c::t_e2e4a1f763a8f4 1-125
+README.vi.md
+  s_ef4c8e787c4a7c::t_b901f717b1a476 19-35
+docs/llm/INDEX.md
+  s_ef4c8e787c4a7c::t_c8684421b67e6b 100-105
+docs/desktop-development.md
+  s_ef4c8e787c4a7c::t_9f5035cf0d5e56 166
+  s_ef4c8e787c4a7c::t_01d616ca403412 167-168
+  s_ef4c8e787c4a7c::t_d3112f455ae533 169-173
+  s_ef4c8e787c4a7c::t_a595178d240f3c 177-178
+  s_ef4c8e787c4a7c::t_c692bfcd2ce58b 193-195
+  s_ef4c8e787c4a7c::t_3135112e180dc2 162-165
+scripts/package_cuda_runtime.py
+  s_ef4c8e787c4a7c::t_9e7f0453745318 571
+  s_ef4c8e787c4a7c::t_e244dba2e41fac 43
+apps/web/test/changelog.test.mjs
+  s_ef4c8e787c4a7c::t_60b02ef7c03d1c 171
+.github/workflows/release.yml
+  s_ef4c8e787c4a7c::t_56dbbebbfb745d 349-362
+  s_ef4c8e787c4a7c::t_28cd8bcf4f657a 394-402
+scripts/build_local_common.sh
+  s_ef4c8e787c4a7c::t_7fd60bd0c1c6ca 288-294
+README.md
+  s_ef4c8e787c4a7c::t_d671c7900b101e 10-30
+  s_ef4c8e787c4a7c::t_18d8d87f5f964c 304-305
+  s_ef4c8e787c4a7c::t_9918eb1f8e5fbb 314-315
+distribution/install.ps1
+  s_ef4c8e787c4a7c::t_c8f092ac6215a9 43-45
+  s_ef4c8e787c4a7c::t_a29106132aa42d 1-42,46-56
+scripts/release_manifest.py
+  s_ef4c8e787c4a7c::t_076eae1b9af993 1-61
+apps/web/lib/releases.ts
+  s_ef4c8e787c4a7c::t_cbc00f7398595e 155-156
+docs/llm/architecture/overview.md
+  s_ef4c8e787c4a7c::t_b4c60875330305 72-75
+  s_ef4c8e787c4a7c::t_c10047f1e8c9f8 92
+  s_ef4c8e787c4a7c::t_d3d8e3ce4351aa 352-355
+  s_ef4c8e787c4a7c::t_477c79a2829689 308-315
+  s_ef4c8e787c4a7c::t_e3d4ffd4022e79 324
+  s_ef4c8e787c4a7c::t_e1a8e5f2ecf258 93
+tests/test_release_manifest.py
+  s_ef4c8e787c4a7c::t_353762582035a1 1-69
+docs/llm/workflows/desktop-runtime-diagnostics.md
+  s_ef4c8e787c4a7c::t_abb5399bbee606 210
+  s_ef4c8e787c4a7c::t_8a6dacb6a34887 180-182
+  s_ef4c8e787c4a7c::t_4cdb68677c922f 201-203
+tests/test_package_cuda_runtime.py
+  s_ef4c8e787c4a7c::t_d82c6d3fb785b6 161-177
+  s_ef4c8e787c4a7c::t_81dee67a217738 99
+  s_ef4c8e787c4a7c::t_88dbb932cbdd82 86,88,92-94
+apps/desktop/src-tauri/tauri.conf.json
+  s_ef4c8e787c4a7c::t_0e50d5cf2d3044 40-42
+scripts/build_sidecar.py
+  s_ef4c8e787c4a7c::t_8156c8730b27fe 13
+  s_ef4c8e787c4a7c::t_1b4383c9305a07 246-254
+  s_ef4c8e787c4a7c::t_bca33af997ec54 423-424
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "93e916531f1cdded3f3ce035a81f62f3684c1193",
+  "prompts": {},
+  "sessions": {
+    "s_ef4c8e787c4a7c": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "rune-fireman",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    }
+  }
+}
