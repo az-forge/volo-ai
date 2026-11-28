@@ -1,0 +1,36 @@
+tests/test_server.py
+  s_41102bf01a497d::t_c7236688ca7e4f 110-135,346,367,389,458,635
+tests/test_render_batch.py
+  s_41102bf01a497d::t_80ec45149943ff 1-73,80-82
+  s_41102bf01a497d::t_db2650a3a2f22d 74-79
+src/tts_mcp/server.py
+  s_41102bf01a497d::t_c7236688ca7e4f 68-69,124,138,200,219,320,334
+scripts/render_batch.py
+  s_41102bf01a497d::t_fe990a0dabf2be 92,97,99
+  s_41102bf01a497d::t_caf27acdf2f44c 14
+  s_41102bf01a497d::t_aa636e3f4492a2 36,64,73-74,77-80
+  s_41102bf01a497d::t_c6c0ac5d72b058 111
+  s_41102bf01a497d::t_e00a2d11ab4626 1-13,15-35,37-43,45-54,57-63,65-72,75-76,83-91,93-96,98,100-110,112-116
+  s_41102bf01a497d::t_a709adbb634e08 44,55-56
+  s_41102bf01a497d::t_352900f8bdc6cc 81-82
+docs/agent-devkit/specs/2026-09-12-advanced-omnivoice-controls-design.md
+  s_41102bf01a497d::t_342f885f20abf8 43
+src/tts_mcp/cli.py
+  s_41102bf01a497d::t_c7236688ca7e4f 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6cd22c2cb137a411b6d7b3752edee7ed04e67197",
+  "prompts": {},
+  "sessions": {
+    "s_41102bf01a497d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf0eb8f1-9d5c-47ec-85be-b8a3667f1d5c",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    }
+  }
+}
