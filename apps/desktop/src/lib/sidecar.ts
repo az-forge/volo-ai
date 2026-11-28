@@ -226,7 +226,10 @@ export class SidecarClient {
   private logs: RequestLog[] = [];
   private outputBuffer = "";
   private diagnosticsHydrated = false;
-  private preparationProgress = new Map<string, Pick<DiagnosticEvent, "provider" | "stage" | "asset">>();
+  private preparationProgress = new Map<
+    string,
+    Pick<DiagnosticEvent, "provider" | "stage" | "asset">
+  >();
   private stderrDedupeUntil = 0;
   private stderrSuppressed = 0;
 
@@ -245,16 +248,10 @@ export class SidecarClient {
   private handleStopped(command: Command<string>, reason: SidecarError): void {
     if (this.command !== command) return;
     const stoppedAt = Date.now();
-    recordFrontendDiagnostic(
-      "sidecar_exit",
-      reason.code,
-      undefined,
-      reason.message,
-      {
-        error_type: reason.constructor.name,
-        traceback: reason.stack,
-      },
-    );
+    recordFrontendDiagnostic("sidecar_exit", reason.code, undefined, reason.message, {
+      error_type: reason.constructor.name,
+      traceback: reason.stack,
+    });
     this.addLog({
       id: `sidecar-exit-${stoppedAt}-${this.nextId++}`,
       operation: "sidecar_exit",
@@ -498,9 +495,10 @@ export class SidecarClient {
   async request<T>(payload: Omit<Request, "id">): Promise<T> {
     const id = String(this.nextId++);
     const startedAt = Date.now();
-    const provider = payload.provider === "omnivoice" || payload.provider === "vieneu"
-      ? payload.provider
-      : undefined;
+    const provider =
+      payload.provider === "omnivoice" || payload.provider === "vieneu"
+        ? payload.provider
+        : undefined;
     const isPreparation = payload.type === "prepare_model";
     const isSeed = payload.type === "seed_vieneu_voices";
     const isRuntimeInstall = payload.type === "install_nvidia_runtime";
@@ -573,8 +571,7 @@ export class SidecarClient {
       if (isSeed && this.activeSeedId === id) this.activeSeedId = null;
       if (isRuntimeInstall && this.activeRuntimeInstallId === id)
         this.activeRuntimeInstallId = null;
-      if (isTranscription && this.activeTranscriptionId === id)
-        this.activeTranscriptionId = null;
+      if (isTranscription && this.activeTranscriptionId === id) this.activeTranscriptionId = null;
       this.activeSynthesisIds.delete(id);
       this.preparationProgress.delete(id);
     }

@@ -12,6 +12,9 @@
   seeding, and synthesis through the native audio.cpp CLI.
 - [Desktop audio history](workflows/desktop-audio-history.md) — local WAV/MP3
   history with numbered pagination and existing playback/file actions.
+- [Desktop UI shell](workflows/desktop-ui-shell.md) — Studio Console shell,
+  navigation, command palette, keyboard shortcuts, themes, transport bar,
+  shared states, and responsive breakpoints.
 - [Desktop video transcription](workflows/desktop-video-transcription.md) —
   public YouTube-first (Facebook secondary) video links fetched with yt-dlp,
   normalized through bundled FFmpeg, transcribed locally into timestamped SRT,
@@ -65,6 +68,11 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
   legacy outputs without synthesis metadata, in newest-first numbered pages of
   20 items; it plays, renames, copies paths, and confirms deletion. See the
   [Desktop audio history workflow](workflows/desktop-audio-history.md).
+- [x] Desktop UI shell — the Studio Console shell groups six destinations in a
+  full sidebar or a 72 px icon rail, exposes a command palette and
+  `⌘1`..`⌘6`/`⌘Enter` shortcuts, supports light, dark, and system themes, and
+  renders a persistent workspace transport bar. See the
+  [Desktop UI shell workflow](workflows/desktop-ui-shell.md).
 - [x] Desktop update notices — startup checks the latest stable GitHub release
   without blocking app startup, at most once per 24 hours; Settings supports a
   manual check that can resurface a dismissed update, and a localized banner

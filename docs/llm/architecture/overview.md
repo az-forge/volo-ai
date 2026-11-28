@@ -31,16 +31,20 @@ the Python worker as a Tauri sidecar and stores model/audio data locally.
   allowlists, downloads its audio with yt-dlp into a temporary directory,
   normalizes it with bundled FFmpeg, and returns a plain transcript and
   timestamped SRT from the loaded Whisper pipeline.
-- `apps/desktop/src/main.tsx` mounts the React UI; `App.tsx` owns the desktop
-  provider selection, explicit model preparation, synthesis flow,
-  OmniVoice voice-profile library, and Audio History view. The library includes
-  Clone/Design creation, direct audio-file import, and seed-folder import,
+- `apps/desktop/src/main.tsx` mounts the React UI; `App.tsx` owns desktop state,
+  queries, mutations, and sidecar orchestration. Screen markup lives in
+  `components/views/`, and the shell lives in `components/shell/`. The views
+  cover the synthesis workspace, Transcribe, voice profiles, Audio History,
+  Settings, Logs, and first-run setup. The profile library includes Clone/Design
+  creation, direct audio-file import, and seed-folder import,
   `src/lib/i18n.ts` owns the English/Vietnamese UI resources, and
   `src/lib/sidecar.ts` owns the sidecar process connection. Settings offers the
   optional Linux x64 NVIDIA runtime; Logs displays local errors and supports a
   user-triggered redacted diagnostics export. The Transcribe view pastes a
   public video link, previews the returned transcript and SRT, and writes the
-  `.srt` through the native save dialog.
+  `.srt` through the native save dialog. See the
+  [Desktop UI shell](../workflows/desktop-ui-shell.md) for the navigation,
+  shortcut, theme, and transport-bar behavior.
 - Audio History uses `list_audio_history`, `rename_audio_history`, and
   `delete_audio_history` sidecar operations. It plays generated files, includes
   legacy WAV/MP3 files without synthesis metadata, lets users rename an output
@@ -51,8 +55,9 @@ the Python worker as a Tauri sidecar and stores model/audio data locally.
   Workspace separately retains only the five latest takes for the current app
   session; pruning that list does not delete files.
 - `apps/desktop/src/components/ui/` contains source-owned shadcn components
-  backed by Base UI, `src/lib/utils.ts` owns class composition, and
-  `src/styles.css` loads Tailwind CSS v4 and the Volo AI theme tokens.
+  backed by Base UI, `src/lib/utils.ts` owns class composition,
+  `src/lib/theme.ts` owns theme application, and `src/styles.css` loads Tailwind
+  CSS v4 plus the Volo AI theme tokens.
 - `.github/workflows/ci.yml` runs on pull requests, pushes to any branch, and
   manual dispatch. Its Ubuntu job runs the Python unit tests and compile
   check, builds the desktop frontend, and `cargo check`s the Tauri crate
