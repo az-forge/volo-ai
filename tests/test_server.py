@@ -107,6 +107,32 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(vieneu.synthesize.call_args.kwargs["output_path"], "/tmp/speech.wav")
         self.assertEqual(vieneu.synthesize.call_args.args[1], voices)
 
+    def test_vieneu_speak_accepts_default_steps(self):
+        vieneu = Mock()
+        vieneu.synthesize.return_value = {"audio_path": "/tmp/speech.wav", "format": "wav"}
+        with (
+            patch("tts_mcp.server.get_vieneu_provider", return_value=vieneu),
+            patch("tts_mcp.server.Engine.list_voices", return_value=[]),
+        ):
+            result = speak(
+                "hello", "/tmp/speech.wav", provider="vieneu", voice="preset", preset_id="truc_ly"
+            )
+
+        self.assertEqual(result, "Audio saved to: /tmp/speech.wav")
+
+    def test_omnivoice_speak_default_steps_is_16(self):
+        engine = Mock()
+        engine.generate.return_value = object()
+        with (
+            patch("tts_mcp.server.get_engine", return_value=engine),
+            patch("tts_mcp.server.save_audio", return_value="speech.wav"),
+        ):
+            speak("hello", "speech.wav")
+
+        engine.generate.assert_called_once_with(
+            text="hello", speed=1.0, num_step=16, normalize_text=False
+        )
+
     def test_clone_routes_saved_clone_and_one_off_reference_to_vieneu(self):
         vieneu = Mock()
         vieneu.synthesize.side_effect = lambda *_args, output_path, **_kwargs: {
@@ -317,7 +343,7 @@ class ServerTests(unittest.TestCase):
         engine.generate.assert_called_once_with(
             text="hello",
             speed=1.0,
-            num_step=32,
+            num_step=16,
             normalize_text=False,
             voice_clone_prompt=prompt,
         )
@@ -338,7 +364,7 @@ class ServerTests(unittest.TestCase):
         engine.generate.assert_called_once_with(
             text="hello",
             speed=1.0,
-            num_step=32,
+            num_step=16,
             normalize_text=False,
             instruct="female, warm tone",
         )
@@ -360,7 +386,7 @@ class ServerTests(unittest.TestCase):
         engine.generate.assert_called_once_with(
             text="hello",
             speed=1.0,
-            num_step=32,
+            num_step=16,
             normalize_text=False,
             ref_audio="/tmp/reference.wav",
             ref_text="hello there",
@@ -429,7 +455,7 @@ class ServerTests(unittest.TestCase):
         engine.generate.assert_called_once_with(
             text="hello",
             speed=1.0,
-            num_step=32,
+            num_step=16,
             normalize_text=False,
             ref_audio="/voices/minh_quan_pro/reference.wav",
             ref_text="Xin chào",
@@ -606,7 +632,7 @@ class MCPProtocolTests(unittest.IsolatedAsyncioTestCase):
         engine.generate.assert_called_once_with(
             text="hello",
             speed=1.0,
-            num_step=32,
+            num_step=16,
             normalize_text=False,
             instruct="female, warm tone",
         )

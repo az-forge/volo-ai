@@ -40,7 +40,7 @@ The panel exposes these controls with the current model defaults shown:
 | Control | Default | Rule |
 | --- | --- | --- |
 | Fixed duration | off | Positive seconds; overrides speed when set |
-| Diffusion steps | 32 | Positive integer |
+| Diffusion steps | 16 | Positive integer |
 | Guidance scale | 2.0 | Finite non-negative number |
 | Time-step shift | 0.1 | Finite non-negative number |
 | Position temperature | 5.0 | Finite non-negative number |

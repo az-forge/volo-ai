@@ -14,7 +14,7 @@ def _add_generate_args(p: argparse.ArgumentParser) -> None:
     """Common args for all generate subcommands."""
     p.add_argument("--out", "-o", required=True, help="Output file path (.wav, .mp3, .flac)")
     p.add_argument("--speed", type=float, default=1.0, help="Speech speed factor (default: 1.0)")
-    p.add_argument("--steps", type=int, default=32, help="Diffusion steps (16=fast, 32=balanced)")
+    p.add_argument("--steps", type=int, default=16, help="Diffusion steps (16=default/fast, 32=balanced)")
     p.add_argument("--normalize", action="store_true", help="Normalize numbers to words")
 
 

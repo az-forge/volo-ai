@@ -65,7 +65,8 @@ def _provider_id(provider: str) -> str:
 
 
 def _validate_vieneu_controls(speed: float, steps: int, normalize: bool) -> None:
-    if speed != 1.0 or steps != 32 or normalize:
+    # Both 16 (current default) and 32 are accepted; VieNeu ignores steps either way.
+    if speed != 1.0 or steps not in (16, 32) or normalize:
         raise ValueError("VieNeu does not support speed, steps, or text normalization controls")
 
 
@@ -120,7 +121,7 @@ def speak(
     text: str,
     output_path: str,
     speed: float = 1.0,
-    steps: int = 32,
+    steps: int = 16,
     normalize: bool = False,
     provider: str = "omnivoice",
     voice: str = "auto",
@@ -134,7 +135,7 @@ def speak(
         text: Text to synthesize.
         output_path: Output file path; VieNeu supports .wav and .mp3.
         speed: Speech speed factor (default 1.0).
-        steps: Diffusion steps (16=fast, 32=balanced, default 32).
+        steps: Diffusion steps (16=fast, 32=balanced, default 16).
         normalize: Normalize numbers to words (default false).
         provider: Synthesis provider (omnivoice by default, or vieneu).
         voice: Use "auto" for OmniVoice or "preset" for VieNeu.
@@ -196,7 +197,7 @@ def clone(
     ref_text: str | None = None,
     voice: str | None = None,
     speed: float = 1.0,
-    steps: int = 32,
+    steps: int = 16,
     normalize: bool = False,
     provider: str = "omnivoice",
     language: str | None = None,
@@ -215,7 +216,7 @@ def clone(
         ref_text: Transcript of reference audio (auto-transcribed if omitted).
         voice: Name of a saved profile (use instead of ref_audio_path).
         speed: Speech speed factor (default 1.0).
-        steps: Diffusion steps (16=fast, 32=balanced, default 32).
+        steps: Diffusion steps (16=fast, 32=balanced, default 16).
         normalize: Normalize numbers to words (default false).
         provider: Synthesis provider (omnivoice by default, or vieneu).
         language: Optional synthesis language (en or vi).
@@ -316,7 +317,7 @@ def design(
     output_path: str,
     instruct: str,
     speed: float = 1.0,
-    steps: int = 32,
+    steps: int = 16,
     normalize: bool = False,
 ) -> str:
     """Design a voice from attributes (no reference audio needed).
@@ -330,7 +331,7 @@ def design(
         output_path: Output file path (.wav, .mp3, .flac).
         instruct: Voice attributes, e.g. "female, low pitch, british accent".
         speed: Speech speed factor (default 1.0).
-        steps: Diffusion steps (16=fast, 32=balanced, default 32).
+        steps: Diffusion steps (16=fast, 32=balanced, default 16).
         normalize: Normalize numbers to words (default false).
 
     Returns:
