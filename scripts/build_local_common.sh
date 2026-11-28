@@ -115,11 +115,13 @@ preflight() {
   require_command git "Install Git and retry."
   require_command node "Install Node.js 22 or newer: https://nodejs.org"
   require_command npm "Install Node.js 22 or newer: https://nodejs.org"
-  local node_major
-  node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null)" \
+  local node_version node_major
+  node_version="$(node --version 2>/dev/null | tr -d '\r')" \
     || die "node is installed but failed to report its version"
+  node_major="${node_version#v}"
+  node_major="${node_major%%.*}"
   [[ "$node_major" =~ ^[0-9]+$ && "$node_major" -ge 22 ]] \
-    || die "Node.js 22 or newer is required (found '$(node --version 2>/dev/null || echo unknown)'); install it from https://nodejs.org and retry."
+    || die "Node.js 22 or newer is required (found '${node_version:-unknown}'); install it from https://nodejs.org and retry."
   check_rust_host
   case "$LOCAL_BUILD_OS" in
     macos)
