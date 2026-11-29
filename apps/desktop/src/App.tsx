@@ -41,6 +41,7 @@ import {
   type AudioFormat,
   type AudioHistoryPage,
   type GenerationConfig,
+  type InspectVideoResult,
   type Language,
   type ProgressEvent,
   type ProviderId,
@@ -49,6 +50,7 @@ import {
   type SeedVieNeuResult,
   type StatusResult,
   type SynthesisResult,
+  type TranscribeSource,
   type TranscribeVideoResult,
   type VieNeuConfig,
   type VoiceKind,
@@ -226,6 +228,9 @@ function App() {
   const [designInstruction, setDesignInstruction] = useState("");
   const [result, setResult] = useState<SynthesisResult | null>(null);
   const [transcribeUrl, setTranscribeUrl] = useState("");
+  const [transcribePreview, setTranscribePreview] = useState<InspectVideoResult | null>(null);
+  const [transcribeSource, setTranscribeSource] = useState<TranscribeSource>("whisper");
+  const [transcribeSubtitleKey, setTranscribeSubtitleKey] = useState<string | null>(null);
   const [transcribeProgress, setTranscribeProgress] = useState<ProgressEvent | null>(null);
   const [transcribeResult, setTranscribeResult] = useState<TranscribeVideoResult | null>(null);
   const [transcribeError, setTranscribeError] = useState<string | null>(null);
@@ -432,9 +437,17 @@ function App() {
       return queryClient.invalidateQueries({ queryKey: AUDIO_HISTORY_QUERY_KEY });
     },
   });
+  const inspectMutation = useMutation({
+    mutationFn: (url: string) => client.request<InspectVideoResult>({ type: "inspect_video", url }),
+  });
   const transcribeMutation = useMutation({
-    mutationFn: (url: string) =>
-      client.request<TranscribeVideoResult>({ type: "transcribe_video", url }),
+    mutationFn: (input: { url: string; source: TranscribeSource; subtitleKey: string | null }) =>
+      client.request<TranscribeVideoResult>({
+        type: "transcribe_video",
+        url: input.url,
+        source: input.source,
+        ...(input.source === "subtitles" ? { subtitle_key: input.subtitleKey } : {}),
+      }),
   });
   const deleteHistoryMutation = useMutation({
     mutationFn: async (audioId: string) => {
@@ -1391,6 +1404,42 @@ function App() {
     return reason instanceof Error ? reason.message : copy.transcribeErrors.transcription_failed;
   }
 
+  async function checkTranscribeVideo() {
+    const url = transcribeUrl.trim();
+    if (!url) {
+      setTranscribeError(copy.transcribeEnterUrl);
+      return;
+    }
+    if (!isSupportedVideoUrl(url)) {
+      setTranscribeError(copy.transcribeInvalidUrl);
+      return;
+    }
+    setTranscribeError(null);
+    setTranscribeSaved(false);
+    try {
+      const preview = await inspectMutation.mutateAsync(url);
+      setTranscribePreview(preview);
+      const manual = preview.subtitle_tracks.find((track) => track.kind === "manual");
+      const auto = preview.subtitle_tracks.find((track) => track.kind === "auto");
+      if (manual) {
+        setTranscribeSource("subtitles");
+        setTranscribeSubtitleKey(manual.key);
+      } else if (omniVoiceReady) {
+        setTranscribeSource("whisper");
+        setTranscribeSubtitleKey(null);
+      } else if (auto) {
+        setTranscribeSource("subtitles");
+        setTranscribeSubtitleKey(auto.key);
+      } else {
+        setTranscribeSource("whisper");
+        setTranscribeSubtitleKey(null);
+      }
+    } catch (reason) {
+      setTranscribePreview(null);
+      setTranscribeError(transcribeErrorMessage(reason));
+    }
+  }
+
   async function startTranscription() {
     const url = transcribeUrl.trim();
     if (!url) {
@@ -1406,7 +1455,11 @@ function App() {
     setTranscribeResult(null);
     setTranscribeProgress(null);
     try {
-      const completed = await transcribeMutation.mutateAsync(url);
+      const completed = await transcribeMutation.mutateAsync({
+        url,
+        source: transcribeSource,
+        subtitleKey: transcribeSubtitleKey,
+      });
       setTranscribeResult(completed);
       setTranscribeProgress(null);
     } catch (reason) {
@@ -1460,8 +1513,7 @@ function App() {
     }
   }
 
-  const setupBlocked =
-    (view === "workspace" && !modelReady) || (view === "transcribe" && !omniVoiceReady);
+  const setupBlocked = view === "workspace" && !modelReady;
 
   if (setupBlocked)
     return (
@@ -1486,8 +1538,8 @@ function App() {
           preparingProviders={preparingProviders}
           isCancelling={isCancelling}
           setupError={setupError ?? modelStatusError}
-          neededProvider={view === "transcribe" ? "omnivoice" : provider}
-          transcribeNeeded={view === "transcribe"}
+          neededProvider={provider}
+          transcribeNeeded={false}
           hardware={engineStatus?.hardware}
           omniBackend={providerStatuses?.omnivoice?.backend}
           omniVoiceReady={omniVoiceReady}
@@ -1591,19 +1643,31 @@ function App() {
             <TranscribeView
               copy={copy}
               url={transcribeUrl}
+              preview={transcribePreview}
+              source={transcribeSource}
+              subtitleKey={transcribeSubtitleKey}
+              omniVoiceReady={omniVoiceReady}
               progress={transcribeProgress}
               result={transcribeResult}
               error={transcribeError}
               saved={transcribeSaved}
+              isChecking={inspectMutation.isPending}
               isTranscribing={transcribeMutation.isPending}
               isCancelling={isCancellingTranscribe}
               onUrlChange={(value) => {
                 setTranscribeUrl(value);
+                setTranscribePreview(null);
                 if (transcribeError) setTranscribeError(null);
+              }}
+              onCheck={() => void checkTranscribeVideo()}
+              onSelectSource={(nextSource, trackKey) => {
+                setTranscribeSource(nextSource);
+                setTranscribeSubtitleKey(trackKey);
               }}
               onStart={() => void startTranscription()}
               onCancel={() => void cancelTranscription()}
               onSave={() => void saveTranscriptSrt()}
+              onInstallOmniVoice={() => void prepareModel("omnivoice")}
             />
           ) : view === "history" ? (
             <AudioHistoryView

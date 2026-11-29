@@ -40,15 +40,12 @@ Evidence: `src/tts_mcp/transcribe.py`, `tests/test_desktop.py`
 
 ### DVT-local-model-reuse
 
-The sidecar SHALL verify `engine.model_status()` before any lazy model
-access and reuse the already-loaded OmniVoice Whisper ASR pipeline for
-timestamped chunks without loading a second ASR model or triggering model
-downloads.
+The sidecar SHALL verify `engine.model_status()` before any lazy model access for the Whisper source and reuse the already-loaded OmniVoice Whisper ASR pipeline for timestamped chunks without loading a second ASR model or triggering model downloads.
 
 #### Scenario: model not ready
 
 - GIVEN OmniVoice/Whisper assets are incomplete
-- WHEN a `transcribe_video` request is validated
+- WHEN a `transcribe_video` request with the Whisper source is validated
 - THEN the sidecar returns `model_not_ready` without calling the downloader
   or loading the model
 
@@ -134,6 +131,36 @@ plain transcript, and sequentially numbered SRT entries with
 
 Evidence: `src/tts_mcp/transcribe.py`, `tests/test_desktop.py`
 
+### DVT-subtitle-transcription
+
+The sidecar SHALL transcribe a video from a chosen subtitle track when `transcribe_video` is requested with `source` `subtitles` and a `subtitle_key` the video lists, without a model, audio download, or ffmpeg, and fail with `subtitles_unavailable` rather than fall back to Whisper.
+
+#### Scenario: transcribe from manual subtitles
+
+- GIVEN a public video lists a manual subtitle track and OmniVoice is not installed
+- WHEN `transcribe_video` is requested with that track
+- THEN the result contains the transcript and an SRT built from the track's cues, and no model or audio download is used
+
+#### Scenario: automatic captions overlap
+
+- GIVEN the chosen track is an automatic caption whose cues overlap the next cue
+- WHEN the SRT is built
+- THEN each cue ends no later than the next cue starts
+
+#### Scenario: unknown track
+
+- GIVEN `subtitle_key` is not a track the video lists
+- WHEN `transcribe_video` is requested
+- THEN the sidecar returns `invalid_input`
+
+#### Scenario: captions cannot be fetched
+
+- GIVEN the site refuses or rate limits the caption request
+- WHEN `transcribe_video` runs with `source` `subtitles`
+- THEN the sidecar returns `subtitles_unavailable` and does not start Whisper
+
+Evidence: `src/tts_mcp/transcribe.py`, `src/tts_mcp/desktop.py`, `tests/test_desktop.py`
+
 ### DVT-temporary-media
 
 Downloaded source media SHALL stay in a temporary directory outside app
@@ -151,9 +178,7 @@ Evidence: `src/tts_mcp/transcribe.py`, `src/tts_mcp/desktop.py`, `tests/test_des
 
 ### DVT-transcribe-whisper-readiness
 
-The desktop SHALL make the Transcribe view available when the local
-OmniVoice Whisper ASR provider is ready, regardless of VieNeu readiness,
-and otherwise show the setup screen with a sized OmniVoice download action.
+The desktop SHALL make the Transcribe view available regardless of provider readiness and require the local OmniVoice Whisper ASR provider only for the Whisper source, offering its sized download action when it is not ready.
 
 #### Scenario: open transcription with VieNeu unavailable
 
@@ -165,53 +190,95 @@ and otherwise show the setup screen with a sized OmniVoice download action.
 #### Scenario: OmniVoice not ready
 
 - GIVEN OmniVoice is not ready
-- WHEN the user opens Transcribe
-- THEN the setup screen marks OmniVoice as needed to continue, shows its download size, and offers its download action
+- WHEN the user opens Transcribe and checks a link
+- THEN the Transcribe view is available, the subtitles source works when the video has tracks, and the Whisper source is disabled with a reason and OmniVoice's download action
 
-Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/components/views/SetupView.tsx`
+Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/components/views/TranscribeView.tsx`
+
+### DVT-video-preview
+
+The sidecar SHALL answer `inspect_video` for one allowlisted public video URL with its title, channel, duration, platform, whether the duration is within the limit, and the usable subtitle tracks, without downloading media or loading a model.
+
+#### Scenario: list usable subtitle tracks
+
+- GIVEN a public video has manual subtitle tracks and many automatic caption languages
+- WHEN `inspect_video` is requested
+- THEN the tracks list every manual track and only the original-language automatic track, never machine-translated automatic tracks
+
+#### Scenario: over-limit video
+
+- GIVEN a public video is longer than 60 minutes or has no usable duration
+- WHEN `inspect_video` is requested
+- THEN the response includes the title with `duration_ok` false instead of an error
+
+#### Scenario: unavailable video
+
+- GIVEN a link is private, age-restricted, live, unavailable, or on an unsupported host
+- WHEN `inspect_video` is requested
+- THEN the sidecar returns the same error code `transcribe_video` would
+
+Evidence: `src/tts_mcp/transcribe.py`, `src/tts_mcp/desktop.py`, `tests/test_desktop.py`
 
 ## Flow
 
-1. Transcribe is available when local OmniVoice/Whisper is ready, even if
-   VieNeu is not; first-run setup shows a Transcribe action in that state.
-   Synthesis is available when the selected provider is ready, and Transcribe
-   shows a sized OmniVoice install when it is not ready. The Transcribe view
-   badges YouTube as the primary source and Facebook as a supported secondary
-   source, and shows an authorization notice telling users to process only
-   media they are allowed to use. The UI checks that the input is an HTTPS
-   URL on an allowlisted host without credentials for immediate feedback; the
-   sidecar validates it again.
-2. `transcribe_video` runs as a JSONL long operation. The sidecar validates
-   the URL (exact host allowlist, no credentials, no playlist forms), checks
-   `engine.model_status().ready` and returns `model_not_ready` otherwise,
-   then yt-dlp fetches metadata with `download=False`.
-3. Metadata validation rejects playlist or multi-entry results, restricted
+1. Transcribe is available regardless of provider readiness; synthesis is
+   still gated on the selected provider. The user pastes a link and runs
+   Check: `inspect_video` (a JSONL long operation that does not take the
+   transcription slot) validates the same URL rules and returns the title,
+   channel, duration, `duration_ok`, and the usable subtitle tracks — every
+   manual track plus only the original-language (`-orig`) automatic track,
+   never machine-translated automatic tracks. The preview card shows the
+   video with a source choice of each listed track plus Whisper. The default
+   choice is the first manual track, else Whisper when OmniVoice is ready,
+   else the automatic track, else Whisper. Whisper is disabled with a reason
+   and the OmniVoice download action when OmniVoice is not ready, and Start
+   is disabled when the chosen source is unusable or `duration_ok` is false.
+   The Transcribe view badges YouTube as the primary source and Facebook as a
+   supported secondary source, and shows an authorization notice telling
+   users to process only media they are allowed to use. The UI checks that
+   the input is an HTTPS URL on an allowlisted host without credentials for
+   immediate feedback; the sidecar validates it again.
+2. `transcribe_video` runs as a JSONL long operation. With `source`
+   `subtitles` the request must carry a `subtitle_key`; the sidecar re-reads
+   the metadata, resolves the key against the listed tracks (`invalid_input`
+   when absent), fetches the track's `json3` form through yt-dlp
+   (`subtitles_unavailable` on fetch failure or empty cues), and builds the
+   transcript and SRT from the cues — automatic captions are clamped so each
+   cue ends no later than the next one starts. This path uses no model check,
+   media download, or FFmpeg and never falls back to Whisper.
+3. The Whisper source validates the URL (exact host allowlist, no
+   credentials, no playlist forms), checks `engine.model_status().ready` and
+   returns `model_not_ready` otherwise, then yt-dlp fetches metadata with
+   `download=False`.
+4. Metadata validation rejects playlist or multi-entry results, restricted
    availability, age limits, live or upcoming streams, and unknown or
    over-60-minute durations. `process_ie_result` then downloads the strict
    `bestaudio` audio-only stream — no audiovisual fallback — into a
    `tts-transcribe-*` `TemporaryDirectory` with `noplaylist` and no cookie or
    token-provider configuration.
-4. The `_resolve_ffmpeg()` binary — bundled, then `TTS_MCP_FFMPEG_PATH`, then
+5. The `_resolve_ffmpeg()` binary — bundled, then `TTS_MCP_FFMPEG_PATH`, then
    a PATH `ffmpeg` — normalizes the downloaded file to mono 16 kHz WAV
    (`-vn -ac 1 -ar 16000`). At startup the frozen sidecar restores the
    pre-launch values of the library-path variables its bootloader injects
    (`*_ORIG`), so spawned helpers resolve their own libraries instead of the
    bundled ones.
-5. `Engine.transcribe_with_timestamps` reads the WAV through soundfile and
+6. `Engine.transcribe_with_timestamps` reads the WAV through soundfile and
    reuses `model._asr_pipe` with `return_timestamps=True` and no
    `chunk_length_s`, so audio longer than 30 seconds uses Whisper's sequential
    long-form decoding; the model detects the spoken language and no
    translation is applied. Chunked decoding was dropped because it merged
    minutes of speech into single segments and lost words on long videos.
-6. Valid `(start, end)` chunks become sequentially numbered
+7. Valid `(start, end)` chunks become sequentially numbered
    `HH:MM:SS,mmm` SRT blocks; a missing chunk end falls back to the video
    duration. A chunk longer than `MAX_CUE_SECONDS` (7 s) is split into
    word groups of at most that length, timed in proportion to their word
    count; text without spaces stays one cue. The response returns `platform`, `title`, `duration_seconds`,
-   `transcript`, and `srt`. The view previews all of them and saves the SRT
-   through the native dialog with a sanitized title as the default filename.
-7. Requests emit `metadata`, `fetch` (with a progress fraction), `audio`,
-   and `transcribe` progress events correlated by request id. A second
+   `transcript`, `srt`, and `source` (`whisper` or `subtitles`). The view
+   previews all of them and saves the SRT through the native dialog with a
+   sanitized title as the default filename.
+8. The Whisper source emits `metadata`, `fetch` (with a progress fraction),
+   `audio`, and `transcribe` progress events; the subtitles source emits
+   `metadata` and `subtitles`. All are correlated by request id. A second
    concurrent request returns `busy`. `cancel` raises `DownloadCancelled` in
    the worker — promptly during download, cooperatively around the ASR call —
    and answers `cancelled` without a save offer.
@@ -232,8 +299,8 @@ Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/components/views/SetupVi
 
 - HTTPS requests to YouTube/Facebook and their media hosts through yt-dlp;
   no cookies, login, or PO-token providers are configured.
-- Local Whisper inference on the shared OmniVoice pipeline; the ASR model is
-  loaded once by the engine and reused.
+- Local Whisper inference on the shared OmniVoice pipeline for the Whisper
+  source; the ASR model is loaded once by the engine and reused.
 - The `transcribe_video` request uses a three-hour sidecar timeout.
 
 ## Authorization & constraints
@@ -271,11 +338,16 @@ Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/components/views/SetupVi
 - `missing_audio` — the video offers no audio-only stream, or the download
   produced no usable audio track.
 - `model_not_ready` — OmniVoice/Whisper assets incomplete; checked before
-  any lazy model access so no model download starts.
+  any lazy model access on the Whisper source so no model download starts.
 - `audio_prepare_failed` — bundled FFmpeg missing or normalization failed.
 - `transcription_failed` — the ASR call raised or returned malformed timed
   output.
 - `no_speech` — the result contained no usable speech chunks.
+- `invalid_input` — the subtitles source ran without a `subtitle_key`, or
+  the key is not a track the video lists.
+- `subtitles_unavailable` — the chosen subtitle track has no fetchable
+  `json3` form, the caption request failed, or the track produced no cues;
+  the request fails rather than falling back to Whisper.
 - `busy` — a second transcription request while one is running.
 - `cancelled` — cooperative cancellation during download or around ASR.
 
@@ -289,6 +361,12 @@ Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/components/views/SetupVi
   phases, model-not-ready, and temporary-directory cleanup.
 - `tests/test_desktop.py::DesktopWorkerTests` covers `busy` rejection of a
   second concurrent `transcribe_video` request through `run_protocol`.
+- `tests/test_desktop.py::InspectVideoTests` covers `inspect_video` metadata,
+  the manual/`-orig`-only track rules, `duration_ok`, and shared error codes.
+- `tests/test_desktop.py::TranscribeSubtitlesTests` covers the subtitles
+  source: track-key validation, json3 fetch via `urlopen`, cue clamping for
+  automatic captions, SRT output, `subtitles_unavailable`, and that no model
+  or media path runs.
 - `tests/test_engine.py` covers the timestamped ASR adapter's reuse of the
   loaded `_asr_pipe`, its call arguments, and the missing-pipeline error.
 - `tests/test_build_sidecar.py` covers `yt_dlp` collection in the packaged
@@ -315,4 +393,4 @@ Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/components/views/SetupVi
 - `apps/desktop/src/lib/i18n.ts`
 - `pyproject.toml`
 - `scripts/build_sidecar.py`
-- `apps/desktop/src/components/views/SetupView.tsx`
+- `apps/desktop/src/components/views/TranscribeView.tsx`

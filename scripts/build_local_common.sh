@@ -231,14 +231,17 @@ audiocpp_ps_command() {
 }
 
 build_audiocpp() {
-  info "Building audio.cpp CLI (${AUDIOCPP_TAG}, CPU backend, vieneu_v3_turbo)"
+  info "Building audio.cpp CLI (${AUDIOCPP_TAG}, vieneu_v3_turbo)"
   case "$LOCAL_BUILD_OS" in
     macos)
-      cmake -S "$AUDIOCPP_DIR" -B "$AUDIOCPP_DIR/build/macos-cpu-release" \
+      # Metal with the embedded library keeps CPU and needs no external shader
+      # file or Xcode Metal toolchain at runtime.
+      cmake -S "$AUDIOCPP_DIR" -B "$AUDIOCPP_DIR/build/macos-metal-release" \
         -DCMAKE_BUILD_TYPE=Release -DENGINE_ENABLE_CUDA=OFF -DENGINE_ENABLE_VULKAN=OFF \
-        -DENGINE_ENABLE_METAL=OFF -DENGINE_ENABLE_OPENMP=OFF -DGGML_OPENMP=OFF \
+        -DENGINE_ENABLE_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON \
+        -DENGINE_ENABLE_OPENMP=OFF -DGGML_OPENMP=OFF \
         -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=vieneu_v3_turbo
-      cmake --build "$AUDIOCPP_DIR/build/macos-cpu-release" \
+      cmake --build "$AUDIOCPP_DIR/build/macos-metal-release" \
         --parallel "$(sysctl -n hw.logicalcpu)" --target audiocpp_cli ;;
     linux)
       (cd "$AUDIOCPP_DIR" && bash scripts/build_linux.sh \
@@ -260,6 +263,12 @@ build_audiocpp() {
 find_audiocpp_cli() {
   local name="audiocpp_cli" found
   [[ "$LOCAL_BUILD_OS" == "windows" ]] && name="audiocpp_cli.exe"
+  if [[ "$LOCAL_BUILD_OS" == "macos" ]]; then
+    found="$AUDIOCPP_DIR/build/macos-metal-release/bin/$name"
+    [[ -f "$found" ]] || die "audio.cpp did not produce ${found}; a stale CPU-only build cannot be packaged for macOS"
+    printf '%s' "$found"
+    return
+  fi
   found="$(find "$AUDIOCPP_DIR/build" -type f -name "$name" -print -quit 2>/dev/null || true)"
   [[ -n "$found" ]] || die "audio.cpp did not produce ${name} under ${AUDIOCPP_DIR}/build"
   printf '%s' "$found"

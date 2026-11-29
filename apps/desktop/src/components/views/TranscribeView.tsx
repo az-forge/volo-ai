@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { Check, CircleStop, Copy, Download, FileVideo, LoaderCircle, X } from "lucide-react";
+import {
+  Check,
+  CircleStop,
+  Copy,
+  Download,
+  FileVideo,
+  LoaderCircle,
+  Search,
+  X,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,43 +22,76 @@ import { StatusBanner } from "@/components/ui/status-banner";
 import { formatDuration } from "@/lib/app-helpers";
 import { TRANSCRIBE_PHASES } from "@/lib/transcribe";
 import type { UiCopy } from "@/lib/i18n";
-import type { ProgressEvent, TranscribeVideoResult } from "@/lib/sidecar";
+import type {
+  InspectVideoResult,
+  ProgressEvent,
+  TranscribeSource,
+  TranscribeVideoResult,
+} from "@/lib/sidecar";
 import { cn } from "@/lib/utils";
+
+const WHISPER_PHASES = TRANSCRIBE_PHASES.filter((phase) => phase !== "subtitles");
+const SUBTITLE_PHASES = TRANSCRIBE_PHASES.filter(
+  (phase) => phase === "metadata" || phase === "subtitles",
+);
 
 function TranscribeView({
   copy,
   url,
+  preview,
+  source,
+  subtitleKey,
+  omniVoiceReady,
   progress,
   result,
   error,
   saved,
+  isChecking,
   isTranscribing,
   isCancelling,
   onUrlChange,
+  onCheck,
+  onSelectSource,
   onStart,
   onCancel,
   onSave,
+  onInstallOmniVoice,
 }: {
   copy: UiCopy;
   url: string;
+  preview: InspectVideoResult | null;
+  source: TranscribeSource;
+  subtitleKey: string | null;
+  omniVoiceReady: boolean;
   progress: ProgressEvent | null;
   result: TranscribeVideoResult | null;
   error: string | null;
   saved: boolean;
+  isChecking: boolean;
   isTranscribing: boolean;
   isCancelling: boolean;
   onUrlChange: (value: string) => void;
+  onCheck: () => void;
+  onSelectSource: (source: TranscribeSource, trackKey: string | null) => void;
   onStart: () => void;
   onCancel: () => void;
   onSave: () => void;
+  onInstallOmniVoice: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const phaseLabel = progress ? (copy.transcribePhases[progress.phase] ?? progress.phase) : null;
   const percent =
     progress && typeof progress.progress === "number" ? Math.round(progress.progress * 100) : null;
-  const activePhase = progress
-    ? TRANSCRIBE_PHASES.indexOf(progress.phase as (typeof TRANSCRIBE_PHASES)[number])
-    : -1;
+  const visiblePhases = source === "subtitles" ? SUBTITLE_PHASES : WHISPER_PHASES;
+  const activePhase = progress ? visiblePhases.indexOf(progress.phase as never) : -1;
+  const busy = isChecking || isTranscribing;
+  const whisperDisabled = !omniVoiceReady;
+  const startDisabled =
+    busy ||
+    !preview ||
+    !preview.duration_ok ||
+    (source === "whisper" && whisperDisabled) ||
+    (source === "subtitles" && !subtitleKey);
 
   async function copyTranscript() {
     if (!result) return;
@@ -85,7 +127,7 @@ function TranscribeView({
           <CardHeader className="border-b border-(--border) pb-4">
             <div>
               <SectionLabel>{copy.transcribeVideoLink}</SectionLabel>
-              <CardTitle className="mt-1">{copy.transcribeStart}</CardTitle>
+              <CardTitle className="mt-1">{copy.transcribeCheck}</CardTitle>
             </div>
           </CardHeader>
           <CardContent className="space-y-4 p-5">
@@ -93,7 +135,7 @@ function TranscribeView({
               className="flex flex-col gap-2 sm:flex-row"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!isTranscribing) onStart();
+                if (!busy) onCheck();
               }}
             >
               <Input
@@ -129,13 +171,13 @@ function TranscribeView({
                   {isCancelling ? copy.transcribeCancelling : copy.transcribeCancel}
                 </Button>
               )}
-              <Button type="submit" disabled={isTranscribing}>
-                {isTranscribing ? (
+              <Button type="submit" disabled={busy}>
+                {isChecking ? (
                   <LoaderCircle className="animate-spin" data-icon="inline-start" />
                 ) : (
-                  <FileVideo data-icon="inline-start" />
+                  <Search data-icon="inline-start" />
                 )}
-                {isTranscribing ? copy.transcribeTranscribing : copy.transcribeStart}
+                {isChecking ? copy.transcribeChecking : copy.transcribeCheck}
               </Button>
             </form>
 
@@ -144,6 +186,116 @@ function TranscribeView({
             </p>
 
             {error && <StatusBanner tone="error">{error}</StatusBanner>}
+
+            {preview && (
+              <div className="space-y-4 rounded-xl border border-(--border) bg-(--surface-muted) p-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <SectionLabel>{copy.transcribePreviewTitle}</SectionLabel>
+                    <p className="mt-1 truncate text-sm font-medium">
+                      {preview.title || copy.transcribeUntitledVideo}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Badge variant="secondary">
+                      {copy.transcribePlatformLabel} ·{" "}
+                      {preview.platform === "youtube"
+                        ? copy.transcribeSourceYouTube
+                        : copy.transcribeSourceFacebook}
+                    </Badge>
+                    <Badge variant="secondary">
+                      {copy.transcribeDurationLabel} ·{" "}
+                      {preview.duration_seconds === null
+                        ? "—"
+                        : formatDuration(preview.duration_seconds)}
+                    </Badge>
+                  </div>
+                </div>
+                {preview.uploader && (
+                  <p className="text-xs text-(--muted-foreground)">
+                    {copy.transcribeChannelLabel} · {preview.uploader}
+                  </p>
+                )}
+                {!preview.duration_ok && (
+                  <StatusBanner tone="error">{copy.transcribeDurationTooLong}</StatusBanner>
+                )}
+
+                <div className="space-y-2">
+                  <SectionLabel>{copy.transcribeSourceLabel}</SectionLabel>
+                  <div role="radiogroup" aria-label={copy.transcribeSourceLabel}>
+                    {preview.subtitle_tracks.map((track) => {
+                      const selected = source === "subtitles" && subtitleKey === track.key;
+                      return (
+                        <button
+                          key={track.key}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          disabled={busy}
+                          onClick={() => onSelectSource("subtitles", track.key)}
+                          className={cn(
+                            "mb-2 flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors disabled:opacity-50",
+                            selected
+                              ? "border-(--accent) bg-(--accent-soft)"
+                              : "border-(--border) bg-(--card) hover:border-(--border-strong)",
+                          )}
+                        >
+                          <span className="truncate">
+                            {copy.transcribeSourceSubtitles} · {track.label}
+                          </span>
+                          {track.kind === "auto" && (
+                            <Badge variant="outline">{copy.transcribeSourceAutoBadge}</Badge>
+                          )}
+                        </button>
+                      );
+                    })}
+                    {preview.subtitle_tracks.length === 0 && (
+                      <p className="mb-2 text-xs text-(--muted-foreground)">
+                        {copy.transcribeNoSubtitles}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={source === "whisper"}
+                      disabled={busy || whisperDisabled}
+                      onClick={() => onSelectSource("whisper", null)}
+                      className={cn(
+                        "flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors disabled:opacity-50",
+                        source === "whisper"
+                          ? "border-(--accent) bg-(--accent-soft)"
+                          : "border-(--border) bg-(--card) hover:border-(--border-strong)",
+                      )}
+                    >
+                      <span>{copy.transcribeSourceWhisper}</span>
+                    </button>
+                  </div>
+                  {whisperDisabled && (
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-(--muted-foreground)">
+                      <span>{copy.transcribeWhisperUnavailable}</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={onInstallOmniVoice}
+                      >
+                        <Download data-icon="inline-start" />
+                        {copy.downloadProvider}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                <Button onClick={onStart} disabled={startDisabled}>
+                  {isTranscribing ? (
+                    <LoaderCircle className="animate-spin" data-icon="inline-start" />
+                  ) : (
+                    <FileVideo data-icon="inline-start" />
+                  )}
+                  {isTranscribing ? copy.transcribeTranscribing : copy.transcribeStart}
+                </Button>
+              </div>
+            )}
 
             {isTranscribing && (
               <div className="space-y-3 rounded-xl border border-(--border) bg-(--surface-muted) p-4">
@@ -155,7 +307,7 @@ function TranscribeView({
                   </span>
                 </div>
                 <ol className="space-y-2">
-                  {TRANSCRIBE_PHASES.map((phase, index) => {
+                  {visiblePhases.map((phase, index) => {
                     const done = activePhase > index;
                     const active = activePhase === index;
                     return (
@@ -207,6 +359,11 @@ function TranscribeView({
                   </Badge>
                   <Badge variant="secondary">
                     {copy.transcribeDurationLabel} · {formatDuration(result.duration_seconds)}
+                  </Badge>
+                  <Badge variant="secondary">
+                    {result.source === "subtitles"
+                      ? copy.transcribeSourceSubtitles
+                      : copy.transcribeSourceWhisper}
                   </Badge>
                 </div>
               </div>

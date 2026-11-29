@@ -1,4 +1,4 @@
-export const TRANSCRIBE_PHASES = ["metadata", "fetch", "audio", "transcribe"] as const;
+export const TRANSCRIBE_PHASES = ["metadata", "fetch", "audio", "transcribe", "subtitles"] as const;
 
 export const TRANSCRIBE_PHASE_SET = new Set<string>(TRANSCRIBE_PHASES);
 

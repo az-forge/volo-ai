@@ -1,5 +1,24 @@
 ## 2026-11-28
 
+Source state at read time: working tree (uncommitted)
+
+- Page: `workflows/desktop-video-transcription.md`
+  Sources:
+  - `src/tts_mcp/transcribe.py`
+  - `src/tts_mcp/desktop.py`
+  - `src/tts_mcp/engine.py`
+  - `tests/test_desktop.py`
+  - `tests/test_engine.py`
+  - `apps/desktop/src/App.tsx`
+  - `apps/desktop/src/components/views/TranscribeView.tsx`
+  - `apps/desktop/src/lib/i18n.ts`
+  - `apps/desktop/src/lib/sidecar.ts`
+- Page: `INDEX.md`
+  Sources:
+  - `docs/llm/workflows/desktop-video-transcription.md`
+
+## 2026-11-28
+
 Source state at read time: working tree (uncommitted, on `cc5a4cea7387d1ab1b317a64fc41a3cb494e67a4`)
 
 - Page: `workflows/desktop-vieneu.md`

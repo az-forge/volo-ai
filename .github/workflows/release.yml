@@ -161,18 +161,21 @@ jobs:
         if: matrix.os == 'macos'
         shell: bash
         run: |
+          # GGML_METAL_EMBED_LIBRARY keeps the Metal shaders inside the binary,
+          # so no external shader file or Xcode Metal toolchain is needed.
           cmake_args=(
             -DCMAKE_BUILD_TYPE=Release
             -DENGINE_ENABLE_CUDA=OFF
             -DENGINE_ENABLE_VULKAN=OFF
-            -DENGINE_ENABLE_METAL=OFF
+            -DENGINE_ENABLE_METAL=ON
+            -DGGML_METAL_EMBED_LIBRARY=ON
             -DENGINE_ENABLE_OPENMP=OFF
             -DGGML_OPENMP=OFF
             -DAUDIOCPP_MODEL_SET=custom
             -DAUDIOCPP_MODELS=vieneu_v3_turbo
           )
-          cmake -S audio.cpp -B audio.cpp/build/macos-cpu-release "${cmake_args[@]}"
-          cmake --build audio.cpp/build/macos-cpu-release \
+          cmake -S audio.cpp -B audio.cpp/build/macos-metal-release "${cmake_args[@]}"
+          cmake --build audio.cpp/build/macos-metal-release \
             --parallel "$(sysctl -n hw.logicalcpu)" \
             --target audiocpp_cli
 
@@ -243,7 +246,15 @@ jobs:
         if: matrix.os != 'windows'
         shell: bash
         run: |
-          audiocpp_cli="$(find audio.cpp/build -type f -name audiocpp_cli -print -quit)"
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            audiocpp_cli="audio.cpp/build/macos-metal-release/bin/audiocpp_cli"
+            if [[ ! -f "$audiocpp_cli" ]]; then
+              echo "audio.cpp did not produce $audiocpp_cli" >&2
+              exit 1
+            fi
+          else
+            audiocpp_cli="$(find audio.cpp/build -type f -name audiocpp_cli -print -quit)"
+          fi
           if [[ -z "$audiocpp_cli" ]]; then
             echo "audio.cpp did not produce audiocpp_cli" >&2
             exit 1

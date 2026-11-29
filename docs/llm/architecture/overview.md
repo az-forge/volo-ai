@@ -165,7 +165,8 @@ The Python engine in `engine.py` owns OmniVoice device detection, model
 readiness and download, generation, native long-form chunking configuration,
 and saved voice profiles. `VieNeuProvider` downloads a pinned GGUF, manifest
 voice assets, and CAM++ encoder; it uses Python for SEA-G2P and speaker
-embeddings and calls the configured or bundled CPU audio.cpp CLI for synthesis.
+embeddings and calls the configured or bundled audio.cpp CLI for synthesis —
+preferring its Metal backend on macOS with one CPU retry, and CPU elsewhere.
 Both the MCP server and desktop sidecar use this provider; the CLI remains
 OmniVoice-only.
 The desktop sidecar can start a JSON REST API on `127.0.0.1:8765` from Settings

@@ -35,7 +35,7 @@ from tts_mcp.engine import (
     validate_language,
 )
 from tts_mcp.desktop_vieneu import VieNeuProvider
-from tts_mcp.transcribe import TranscriptionError, transcribe_video
+from tts_mcp.transcribe import TranscriptionError, inspect_video, transcribe_video
 
 OUTPUT_DIR = DATA_DIR / "outputs"
 AUDIO_HISTORY_PAGE_SIZE = 20
@@ -875,7 +875,7 @@ def dispatch_request(
                             if omnivoice_available
                             else "OmniVoice package is unavailable in this environment",
                         },
-                        "vieneu": {**vieneu_status, "backend": "cpu"},
+                        "vieneu": vieneu_status,
                     },
                 },
             )
@@ -1058,6 +1058,13 @@ def dispatch_request(
             return _ok(request_id, _local_api_server().stop())
         if operation == "api_status":
             return _ok(request_id, _local_api_server().state())
+        if operation == "inspect_video":
+            if "url" not in request:
+                raise KeyError("url")
+            return _ok(
+                request_id,
+                inspect_video(request.get("url"), should_cancel=should_cancel),
+            )
         if operation == "transcribe_video":
             if "url" not in request:
                 raise KeyError("url")
@@ -1070,6 +1077,8 @@ def dispatch_request(
                     _resolve_ffmpeg(),
                     emit=emit,
                     should_cancel=should_cancel,
+                    source=request.get("source", "whisper"),
+                    subtitle_key=request.get("subtitle_key"),
                 ),
             )
         if operation == "cancel":
@@ -1176,6 +1185,7 @@ def run_protocol(
             "import_seed_voices",
             "seed_vieneu_voices",
             "install_nvidia_runtime",
+            "inspect_video",
             "transcribe_video",
             "synthesize",
         }:

@@ -97,6 +97,7 @@ class DesktopWorkerTests(unittest.TestCase):
             "runtime_available": True,
             "preprocessing_available": True,
             "preset_voices": [],
+            "backend": "cpu",
             "unavailable_reason": None,
         }
 
@@ -121,6 +122,33 @@ class DesktopWorkerTests(unittest.TestCase):
         self.assertIsInstance(hardware["probe_ok"], bool)
         if hardware["ram_gb"] is not None:
             self.assertIsInstance(hardware["ram_gb"], (int, float))
+
+    def test_status_reports_vieneu_selected_backend(self):
+        engine = Mock()
+        engine.model_status.return_value = {
+            "ready": True,
+            "device": "mps",
+            "model": "model-id",
+            "tokenizer": "tokenizer-id",
+            "asr_model": "asr-id",
+        }
+        engine.gpu_memory_bytes.return_value = None
+        vieneu_provider = Mock()
+        vieneu_provider.status.return_value = {
+            "model_ready": True,
+            "runtime_available": True,
+            "preprocessing_available": True,
+            "backend": "metal",
+            "preset_voices": [],
+            "unavailable_reason": None,
+        }
+
+        response = dispatch_request(
+            {"id": "s2", "type": "status"}, engine, vieneu_provider=vieneu_provider
+        )
+
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["result"]["providers"]["vieneu"]["backend"], "metal")
 
     def test_prepare_and_synthesis_require_known_provider(self):
         engine = Mock()
@@ -2508,6 +2536,86 @@ class DesktopWorkerTests(unittest.TestCase):
         self.assertTrue(work_dirs)
         self.assertFalse(any(path.exists() for path in work_dirs))
 
+    def test_protocol_answers_inspect_during_transcription(self):
+        engine = Mock()
+        engine.model_status.return_value = {"ready": True}
+        release = threading.Event()
+        engine.transcribe_with_timestamps.side_effect = lambda _audio: (
+            release.wait(timeout=5)
+            and {"text": "hello", "chunks": [{"text": "hi", "timestamp": (0.0, 1.0)}]}
+        )
+
+        def fake_ydl(options):
+            ydl = MagicMock()
+            ydl.__enter__.return_value = ydl
+            ydl.extract_info.return_value = {
+                "title": "Demo",
+                "duration": 60,
+                "availability": "public",
+                "uploader": "Demo channel",
+                "subtitles": {"en": [{"ext": "json3", "url": "https://x/en.json3"}]},
+            }
+
+            def download(info, download=True):
+                path = Path(options["outtmpl"] % {"ext": "webm"})
+                path.write_bytes(b"audio")
+                return {"requested_downloads": [{"filepath": str(path)}]}
+
+            ydl.process_ie_result.side_effect = download
+            return ydl
+
+        def fake_ffmpeg(command, **_kwargs):
+            with wave.open(command[-1], "wb") as audio:
+                audio.setnchannels(1)
+                audio.setsampwidth(2)
+                audio.setframerate(16000)
+                audio.writeframes(b"\x00\x00" * 160)
+            return Mock(returncode=0)
+
+        source = io.StringIO(
+            json.dumps(
+                {
+                    "id": "video",
+                    "type": "transcribe_video",
+                    "url": "https://www.youtube.com/watch?v=first",
+                }
+            )
+            + "\n"
+            + json.dumps(
+                {
+                    "id": "inspect",
+                    "type": "inspect_video",
+                    "url": "https://youtu.be/second",
+                }
+            )
+            + "\n"
+        )
+        target = io.StringIO()
+        with (
+            patch("yt_dlp.YoutubeDL", side_effect=fake_ydl),
+            patch("subprocess.run", side_effect=fake_ffmpeg),
+            patch("tts_mcp.desktop._resolve_ffmpeg", return_value="/fake/ffmpeg"),
+        ):
+            worker = threading.Thread(
+                target=run_protocol, args=(source, target, engine), daemon=True
+            )
+            worker.start()
+            deadline = time.time() + 5
+            while '"inspect"' not in target.getvalue() and time.time() < deadline:
+                time.sleep(0.01)
+            release.set()
+            worker.join(timeout=5)
+
+        self.assertFalse(worker.is_alive())
+        messages = [json.loads(line) for line in target.getvalue().splitlines()]
+        responses = {item["id"]: item for item in messages if "ok" in item}
+        self.assertTrue(responses["inspect"]["ok"])
+        self.assertEqual(
+            responses["inspect"]["result"]["subtitle_tracks"],
+            [{"key": "en", "label": "en", "kind": "manual"}],
+        )
+        self.assertTrue(responses["video"]["ok"])
+
     def test_startup_uses_cpu_when_cuda_executable_cannot_start(self):
         runtime_path = Path("/app-data/nvidia-runtime/runtime.bin")
         provider = Mock()
@@ -3739,6 +3847,349 @@ class LibraryPathEnvTests(unittest.TestCase):
             desktop_module._restore_library_path_env()
             self.assertEqual(os.environ["DYLD_LIBRARY_PATH"], "/meipass")
             self.assertEqual(os.environ["DYLD_LIBRARY_PATH_ORIG"], "/user/lib")
+
+
+class InspectVideoTests(unittest.TestCase):
+    """Unit coverage for the inspect_video sidecar operation."""
+
+    YOUTUBE_URL = "https://www.youtube.com/watch?v=demo123"
+
+    def setUp(self):
+        self.engine = Mock()
+        self.engine.model_status.return_value = {"ready": True}
+
+    def base_info(self, **overrides):
+        info = {
+            "title": "Demo video",
+            "duration": 120,
+            "availability": "public",
+            "uploader": "Demo channel",
+        }
+        info.update(overrides)
+        return info
+
+    def fake_ydl(self, options, info=None):
+        ydl = MagicMock()
+        ydl.__enter__.return_value = ydl
+        ydl.extract_info.return_value = self.base_info() if info is None else info
+        return ydl
+
+    def run_inspect(self, request, ydl=None, info=None, **kwargs):
+        request.setdefault("id", "req-1")
+        request.setdefault("type", "inspect_video")
+        request.setdefault("url", self.YOUTUBE_URL)
+        ydl_factory = ydl or (lambda options: self.fake_ydl(options, info=info))
+        with patch("yt_dlp.YoutubeDL", side_effect=ydl_factory):
+            return dispatch_request(request, self.engine, **kwargs)
+
+    def test_lists_manual_tracks_and_original_auto_only(self):
+        subtitles = {
+            key: [{"ext": "json3", "url": f"https://x/{key}.json3", "name": f"{key} track"}]
+            for key in ("en-eEY6OEpapPo", "es-ES", "vi")
+        }
+        captions = {
+            f"l{i}": [{"ext": "json3", "url": "https://x/auto.json3"}]
+            for i in range(149)
+        }
+        captions["en-orig"] = [
+            {"ext": "json3", "url": "https://x/en-orig.json3", "name": "English"}
+        ]
+        info = self.base_info(subtitles=subtitles, automatic_captions=captions)
+        response = self.run_inspect({}, info=info)
+        self.assertTrue(response["ok"])
+        result = response["result"]
+        self.assertEqual(result["platform"], "youtube")
+        self.assertEqual(result["title"], "Demo video")
+        self.assertEqual(result["uploader"], "Demo channel")
+        self.assertEqual(result["duration_seconds"], 120.0)
+        self.assertTrue(result["duration_ok"])
+        self.assertEqual(
+            result["subtitle_tracks"],
+            [
+                {"key": "en-eEY6OEpapPo", "label": "en-eEY6OEpapPo track", "kind": "manual"},
+                {"key": "es-ES", "label": "es-ES track", "kind": "manual"},
+                {"key": "vi", "label": "vi track", "kind": "manual"},
+                {"key": "en-orig", "label": "English", "kind": "auto"},
+            ],
+        )
+        self.engine.model_status.assert_not_called()
+
+    def test_track_without_json3_is_omitted(self):
+        info = self.base_info(
+            subtitles={
+                "en": [{"ext": "vtt", "url": "https://x/en.vtt"}],
+                "vi": [{"ext": "json3", "url": "https://x/vi.json3"}],
+            },
+            automatic_captions={
+                "en-orig": [{"ext": "vtt", "url": "https://x/en-orig.vtt"}],
+                "fr": [{"ext": "json3", "url": "https://x/fr.json3"}],
+            },
+        )
+        response = self.run_inspect({}, info=info)
+        self.assertTrue(response["ok"])
+        self.assertEqual(
+            response["result"]["subtitle_tracks"],
+            [{"key": "vi", "label": "vi", "kind": "manual"}],
+        )
+
+    def test_over_limit_duration_returns_duration_ok_false(self):
+        response = self.run_inspect({}, info=self.base_info(duration=4000))
+        self.assertTrue(response["ok"])
+        result = response["result"]
+        self.assertEqual(result["title"], "Demo video")
+        self.assertEqual(result["duration_seconds"], 4000.0)
+        self.assertFalse(result["duration_ok"])
+
+    def test_missing_duration_returns_duration_ok_false(self):
+        info = self.base_info()
+        del info["duration"]
+        response = self.run_inspect({}, info=info)
+        self.assertTrue(response["ok"])
+        result = response["result"]
+        self.assertEqual(result["title"], "Demo video")
+        self.assertIsNone(result["duration_seconds"])
+        self.assertFalse(result["duration_ok"])
+
+    def test_live_stream_maps_same_error_as_transcribe(self):
+        response = self.run_inspect({}, info=self.base_info(is_live=True))
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "video_unavailable")
+
+    def test_unsupported_host_is_invalid_url(self):
+        response = self.run_inspect({"url": "https://vimeo.com/123"})
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "invalid_url")
+
+
+class TranscribeSubtitlesTests(unittest.TestCase):
+    """Unit coverage for transcribe_video with the subtitles source."""
+
+    YOUTUBE_URL = "https://www.youtube.com/watch?v=demo123"
+
+    def setUp(self):
+        self.engine = Mock()
+        self.engine.model_status.return_value = {"ready": True}
+        self.caption_payload = {
+            "events": [
+                {"tStartMs": 0, "dDurationMs": 1500, "segs": [{"utf8": "hello"}]},
+                {"tStartMs": 1500, "dDurationMs": 1750, "segs": [{"utf8": "wörld"}]},
+                {"tStartMs": 3250, "dDurationMs": 1000, "segs": [{"utf8": "again"}]},
+            ]
+        }
+
+    def info(self, **overrides):
+        base = {
+            "title": "Demo video",
+            "duration": 120,
+            "availability": "public",
+            "uploader": "Demo channel",
+            "subtitles": {
+                "en": [{"ext": "json3", "url": "https://x/en.json3", "name": "English"}]
+            },
+            "automatic_captions": {
+                "en-orig": [{"ext": "json3", "url": "https://x/en-orig.json3"}]
+            },
+        }
+        base.update(overrides)
+        return base
+
+    def fake_ydl(self, options, info=None, payload=None):
+        ydl = MagicMock()
+        ydl.__enter__.return_value = ydl
+        ydl.extract_info.return_value = self.info() if info is None else info
+        body = json.dumps(self.caption_payload if payload is None else payload)
+        response = MagicMock()
+        response.read.return_value = body.encode("utf-8")
+        ydl.urlopen.return_value = response
+        return ydl
+
+    def run_transcribe(self, request, ydl=None, info=None, **kwargs):
+        request.setdefault("id", "req-1")
+        request.setdefault("type", "transcribe_video")
+        request.setdefault("url", self.YOUTUBE_URL)
+        request.setdefault("source", "subtitles")
+        request.setdefault("subtitle_key", "en")
+        ydl_factory = ydl or (lambda options: self.fake_ydl(options, info=info))
+        with patch("yt_dlp.YoutubeDL", side_effect=ydl_factory):
+            return dispatch_request(request, self.engine, **kwargs)
+
+    def test_json3_events_build_cues_and_srt(self):
+        progress = []
+        response = self.run_transcribe({}, emit=progress.append)
+        self.assertTrue(response["ok"])
+        result = response["result"]
+        self.assertEqual(result["platform"], "youtube")
+        self.assertEqual(result["title"], "Demo video")
+        self.assertEqual(result["duration_seconds"], 120.0)
+        self.assertEqual(result["source"], "subtitles")
+        self.assertEqual(result["transcript"], "hello wörld again")
+        self.assertEqual(
+            result["srt"],
+            "1\n00:00:00,000 --> 00:00:01,500\nhello\n\n"
+            "2\n00:00:01,500 --> 00:00:03,250\nwörld\n\n"
+            "3\n00:00:03,250 --> 00:00:04,250\nagain\n",
+        )
+        self.assertEqual([event["phase"] for event in progress], ["metadata", "subtitles"])
+        self.assertTrue(all(event["id"] == "req-1" for event in progress))
+        self.engine.model_status.assert_not_called()
+        self.engine.transcribe_with_timestamps.assert_not_called()
+
+    def test_segments_joined_and_newlines_become_spaces(self):
+        payload = {
+            "events": [
+                {
+                    "tStartMs": 0,
+                    "dDurationMs": 1000,
+                    "segs": [{"utf8": "one\n"}, {"utf8": "two "}, {"utf8": "three\n"}],
+                }
+            ]
+        }
+        response = self.run_transcribe(
+            {}, ydl=lambda options: self.fake_ydl(options, payload=payload)
+        )
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["result"]["transcript"], "one two three")
+        self.assertIn("one two three\n", response["result"]["srt"])
+
+    def test_event_without_segments_is_dropped(self):
+        payload = {
+            "events": [
+                {"tStartMs": 0, "dDurationMs": 1000, "segs": [{"utf8": "kept"}]},
+                {"tStartMs": 1000, "dDurationMs": 1000},
+                {"tStartMs": 2000, "dDurationMs": 500, "segs": [{"utf8": "  \n "}]},
+                {"tStartMs": 2500, "dDurationMs": 500, "segs": [{"utf8": "tail"}]},
+            ]
+        }
+        response = self.run_transcribe(
+            {}, ydl=lambda options: self.fake_ydl(options, payload=payload)
+        )
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["result"]["transcript"], "kept tail")
+        self.assertEqual(
+            response["result"]["srt"],
+            "1\n00:00:00,000 --> 00:00:01,000\nkept\n\n"
+            "2\n00:00:02,500 --> 00:00:03,000\ntail\n",
+        )
+
+    def test_auto_cue_ends_clamped_to_next_start(self):
+        payload = {
+            "events": [
+                {"tStartMs": 0, "dDurationMs": 5000, "segs": [{"utf8": "first"}]},
+                {"tStartMs": 3000, "dDurationMs": 5000, "segs": [{"utf8": "second"}]},
+            ]
+        }
+        response = self.run_transcribe(
+            {"subtitle_key": "en-orig"},
+            ydl=lambda options: self.fake_ydl(options, payload=payload),
+        )
+        self.assertTrue(response["ok"])
+        self.assertEqual(
+            response["result"]["srt"],
+            "1\n00:00:00,000 --> 00:00:03,000\nfirst\n\n"
+            "2\n00:00:03,000 --> 00:00:08,000\nsecond\n",
+        )
+
+    def test_manual_cues_used_as_given(self):
+        payload = {
+            "events": [
+                {"tStartMs": 0, "dDurationMs": 5000, "segs": [{"utf8": "first"}]},
+                {"tStartMs": 3000, "dDurationMs": 5000, "segs": [{"utf8": "second"}]},
+            ]
+        }
+        response = self.run_transcribe(
+            {}, ydl=lambda options: self.fake_ydl(options, payload=payload)
+        )
+        self.assertTrue(response["ok"])
+        self.assertEqual(
+            response["result"]["srt"],
+            "1\n00:00:00,000 --> 00:00:05,000\nfirst\n\n"
+            "2\n00:00:03,000 --> 00:00:08,000\nsecond\n",
+        )
+
+    def test_unknown_subtitle_key_is_invalid_input(self):
+        response = self.run_transcribe({"subtitle_key": "de"})
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "invalid_input")
+
+    def test_subtitles_without_key_is_invalid_input(self):
+        response = self.run_transcribe({"subtitle_key": None})
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "invalid_input")
+
+    def test_unknown_source_is_invalid_input(self):
+        response = self.run_transcribe({"source": "other"})
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "invalid_input")
+        self.engine.transcribe_with_timestamps.assert_not_called()
+
+    def test_subtitles_source_needs_no_model(self):
+        self.engine.model_status.return_value = {"ready": False}
+        with (
+            patch("tts_mcp.transcribe._fetch_audio") as fetch_audio,
+            patch("tts_mcp.transcribe._normalize_audio") as normalize,
+        ):
+            response = self.run_transcribe({})
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["result"]["transcript"], "hello wörld again")
+        self.engine.model_status.assert_not_called()
+        self.engine.transcribe_with_timestamps.assert_not_called()
+        fetch_audio.assert_not_called()
+        normalize.assert_not_called()
+
+    def test_caption_fetch_429_maps_subtitles_unavailable(self):
+        import urllib.error
+
+        def ydl_factory(options):
+            ydl = self.fake_ydl(options)
+            ydl.urlopen.side_effect = urllib.error.HTTPError(
+                "https://x/en.json3", 429, "Too Many Requests", {}, None
+            )
+            return ydl
+
+        response = self.run_transcribe({}, ydl=ydl_factory)
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "subtitles_unavailable")
+        self.engine.transcribe_with_timestamps.assert_not_called()
+
+    def test_cancel_before_fetch_is_cancelled(self):
+        cancel = {"flag": False}
+
+        def ydl_factory(options):
+            ydl = self.fake_ydl(options)
+
+            def extract(url, download=False):
+                cancel["flag"] = True
+                return self.info()
+
+            ydl.extract_info.side_effect = extract
+            return ydl
+
+        response = self.run_transcribe(
+            {}, ydl=ydl_factory, should_cancel=lambda: cancel["flag"]
+        )
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "cancelled")
+
+    def test_cancel_after_fetch_is_cancelled(self):
+        cancel = {"flag": False}
+
+        def ydl_factory(options):
+            ydl = self.fake_ydl(options)
+
+            def urlopen(request):
+                cancel["flag"] = True
+                response = MagicMock()
+                response.read.return_value = json.dumps(self.caption_payload).encode()
+                return response
+
+            ydl.urlopen.side_effect = urlopen
+            return ydl
+
+        response = self.run_transcribe(
+            {}, ydl=ydl_factory, should_cancel=lambda: cancel["flag"]
+        )
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "cancelled")
 
 
 if __name__ == "__main__":

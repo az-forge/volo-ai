@@ -84,20 +84,23 @@ The script first verifies that the environment satisfies the declared
 `[mp3,desktop-vieneu]` extras (for example `vieneu>=3.8.3,<4`) and aborts
 before packaging when it does not.
 
-Check out audio.cpp at `v0.9.0` and build its CPU backend on the matching host.
-For macOS (Apple Silicon or Intel), run from that checkout:
+Check out audio.cpp at `v0.9.0` and build its CLI on the matching host. The
+macOS build keeps the CPU backend and adds Metal with the shader library
+embedded in the binary, so it needs no external shader file or Xcode Metal
+toolchain. For macOS (Apple Silicon or Intel), run from that checkout:
 
 ```sh
-cmake -S . -B build/macos-cpu-release \
+cmake -S . -B build/macos-metal-release \
   -DCMAKE_BUILD_TYPE=Release \
   -DENGINE_ENABLE_CUDA=OFF \
   -DENGINE_ENABLE_VULKAN=OFF \
-  -DENGINE_ENABLE_METAL=OFF \
+  -DENGINE_ENABLE_METAL=ON \
+  -DGGML_METAL_EMBED_LIBRARY=ON \
   -DENGINE_ENABLE_OPENMP=OFF \
   -DGGML_OPENMP=OFF \
   -DAUDIOCPP_MODEL_SET=custom \
   -DAUDIOCPP_MODELS=vieneu_v3_turbo
-cmake --build build/macos-cpu-release \
+cmake --build build/macos-metal-release \
   --parallel "$(sysctl -n hw.logicalcpu)" \
   --target audiocpp_cli
 ```
@@ -207,9 +210,10 @@ out of the installer.
 ## Local release builds
 
 `scripts/build_local_<os>_<arch>.sh` runs the full official build pipeline on
-the matching native host: it stages the pinned audio.cpp v0.9.0 CPU CLI and a
-real FFmpeg into the PyInstaller sidecar, smoke-tests the staged folder, and
-runs `npm --prefix apps/desktop run tauri build`. Each official bundle must be
+the matching native host: it stages the pinned audio.cpp v0.9.0 CLI
+(CPU + embedded Metal on macOS, CPU on Linux and Windows) and a real FFmpeg
+into the PyInstaller sidecar, smoke-tests the staged folder, and runs
+`npm --prefix apps/desktop run tauri build`. Each official bundle must be
 produced on its own OS — PyInstaller is not a cross-compiler — so the scripts
 reject a non-matching host before any network or build side effects. Intel
 macOS is not a supported desktop target.
@@ -271,9 +275,12 @@ on Windows, `.AppImage`/`.deb`/`.rpm` on Linux).
 3. Clone `audio.cpp` `v0.9.0` into the git-ignored `build/audio.cpp` if absent;
    an existing checkout must be exactly `v0.9.0` and clean or the script
    stops. It never deletes or resets a checkout.
-4. Build `audiocpp_cli` with the same pinned CPU commands as the release
-   workflow: the CMake flag set on macOS, `scripts/build_linux.sh` on Linux,
-   and `scripts/build_windows.ps1` through PowerShell on Windows.
+4. Build `audiocpp_cli` with the same pinned commands as the release
+   workflow: the Metal-plus-CPU CMake flag set on macOS,
+   `scripts/build_linux.sh` on Linux, and `scripts/build_windows.ps1`
+   through PowerShell on Windows. The packaging step always selects the
+   `build/macos-metal-release` binary even when a stale CPU-only build
+   remains under `build/macos-cpu-release`.
 5. Stage the sidecar plus audio.cpp CLI and FFmpeg through
    `scripts/build_sidecar.py` with the exact native target triple, then run
    `scripts/smoke_sidecar.py` on the staged resources.

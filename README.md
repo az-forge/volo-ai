@@ -114,8 +114,9 @@ The SQLite schema upgrade is forward-only, so update every desktop and MCP
 installation that shares this directory before opening the upgraded library;
 older binaries reject newer schema versions.
 
-`TTS_MCP_AUDIOCPP_PATH` points the MCP process to the CPU `audiocpp_cli`
-executable required by VieNeu. Set `TTS_MCP_FFMPEG_PATH` when FFmpeg is not on
+`TTS_MCP_AUDIOCPP_PATH` points the MCP process to the `audiocpp_cli`
+executable required by VieNeu; a Metal-capable CLI uses Metal on macOS and
+runs on CPU otherwise. Set `TTS_MCP_FFMPEG_PATH` when FFmpeg is not on
 `PATH`; VieNeu needs it for reference-audio cloning, and MP3 export also needs
 FFmpeg.
 
@@ -328,12 +329,13 @@ python scripts/build_sidecar.py \
 npm --prefix apps/desktop run tauri build
 ```
 
-Build audio.cpp v0.9.0 with its CPU backend on the matching host before
-packaging. Linux uses `scripts/build_linux.sh --backend cpu --target
-audiocpp_cli`; Windows uses
+Build audio.cpp v0.9.0 on the matching host before packaging. Linux uses
+`scripts/build_linux.sh --backend cpu --target audiocpp_cli`; Windows uses
 `scripts/build_windows.ps1 -Preset windows-cpu-release -Target audiocpp_cli`.
-For Apple Silicon macOS, follow the CPU-only CMake command in the pinned
-[audio.cpp v0.9.0 build guide](https://github.com/0xShug0/audio.cpp/tree/v0.9.0).
+For Apple Silicon macOS, follow the CPU+Metal CMake command in
+[docs/desktop-development.md](docs/desktop-development.md) — it keeps the CPU
+backend and embeds the Metal shader library, so VieNeu prefers the GPU there
+and falls back to CPU.
 The model is downloaded on first use and is not bundled into the installer.
 
 ## Repository layout

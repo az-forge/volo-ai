@@ -161,12 +161,30 @@ export type AudioHistoryItem = {
   metadata_available: boolean;
 };
 
+export type TranscribeSource = "whisper" | "subtitles";
+
+export type SubtitleTrack = {
+  key: string;
+  label: string;
+  kind: "manual" | "auto";
+};
+
+export type InspectVideoResult = {
+  platform: "youtube" | "facebook";
+  title: string;
+  uploader: string | null;
+  duration_seconds: number | null;
+  duration_ok: boolean;
+  subtitle_tracks: SubtitleTrack[];
+};
+
 export type TranscribeVideoResult = {
   platform: "youtube" | "facebook";
   title: string;
   duration_seconds: number;
   transcript: string;
   srt: string;
+  source: TranscribeSource;
 };
 
 export type AudioHistoryPage = {

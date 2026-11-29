@@ -2,10 +2,12 @@
 
 ## Changes
 
+- [Video preview and subtitle-first transcription — Issue #30](changes/2026-11-28-30-video-preview-subtitles/design.md) — [tasks](changes/2026-11-28-30-video-preview-subtitles/tasks.md), [wiki delta](changes/2026-11-28-30-video-preview-subtitles/delta.md)
 - [Default to VieNeu and offer OmniVoice by hardware fit — Issue #29](changes/2026-11-28-29-vieneu-default-provider/design.md) — [tasks](changes/2026-11-28-29-vieneu-default-provider/tasks.md), [wiki delta](changes/2026-11-28-29-vieneu-default-provider/delta.md)
 - [Desktop UI/UX overhaul — Studio Console — Issue #26](changes/2026-11-28-26-desktop-uiux-overhaul/design.md) — [tasks](changes/2026-11-28-26-desktop-uiux-overhaul/tasks.md)
 
 ## Archived changes
+- [VieNeu Metal backend on macOS with CPU retry](changes/archive/2026-11-29-vieneu-macos-metal/delta.md)
 - [Hardware snapshot in sidecar status](changes/archive/2026-11-28-hardware-snapshot/delta.md)
 - [Safe OS error details in diagnostics — Issue #21](changes/archive/2026-10-25-21-os-error-diagnostics/delta.md)
 - [First-run model diagnostics — Issue #15](changes/archive/2026-10-24-15-first-run-diagnostics/delta.md)

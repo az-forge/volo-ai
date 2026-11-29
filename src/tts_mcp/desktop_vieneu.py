@@ -155,6 +155,7 @@ class VieNeuProvider:
         self._synthesis_lock = threading.Lock()
         self._speaker_encoder: Any = None
         self._probe_cache: dict[tuple, Any] = {}
+        self._cpu_fallback_key: tuple | None = None
 
     def _cached_probe(self, key: tuple, probe: Callable[[], Any]) -> Any:
         """Memoize an expensive probe until the files behind it change."""
@@ -212,9 +213,42 @@ class VieNeuProvider:
         if result.returncode != 0:
             return (
                 False,
-                "audio.cpp CLI did not start successfully; rebuild the bundled CPU runtime.",
+                "audio.cpp CLI did not start successfully; rebuild the bundled runtime.",
             )
         return True, None
+
+    @staticmethod
+    def _detect_backend(binary: Path) -> str:
+        """Return "metal" when the CLI advertises it in --version, else "cpu"."""
+        try:
+            result = subprocess.run(
+                [str(binary), "--version"],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=5,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return "cpu"
+        if result.returncode != 0:
+            return "cpu"
+        for line in (result.stdout or "").splitlines():
+            if line.strip().startswith("backends:"):
+                backends = {item.strip() for item in line.partition(":")[2].split(",")}
+                return "metal" if "metal" in backends else "cpu"
+        return "cpu"
+
+    def _cli_backend(self, binary: Path | None) -> str:
+        """Return the preferred audio.cpp backend for the current binary."""
+        if sys.platform != "darwin" or binary is None:
+            return "cpu"
+        key = _file_key(binary)
+        if key == self._cpu_fallback_key:
+            return "cpu"
+        return self._cached_probe(
+            ("backend", key), lambda: self._detect_backend(binary)
+        )
 
     @staticmethod
     def _preprocessing_status() -> tuple[bool, str | None]:
@@ -280,8 +314,9 @@ class VieNeuProvider:
         )
 
     def status(self) -> dict[str, Any]:
+        binary = self._audio_cpp_path()
         runtime_available, runtime_reason = self._cached_probe(
-            ("runtime", _file_key(self._audio_cpp_path())), self._runtime_status
+            ("runtime", _file_key(binary)), self._runtime_status
         )
         preprocessing_available, preprocessing_reason = self._cached_probe(
             ("preprocessing",), self._preprocessing_status
@@ -300,6 +335,7 @@ class VieNeuProvider:
             "model_ready": model_ready,
             "runtime_available": runtime_available,
             "preprocessing_available": preprocessing_available,
+            "backend": self._cli_backend(binary) if runtime_available else "cpu",
             "preset_voices": manifest[0] if manifest else [],
             "default_voice": manifest[1] if manifest else None,
             "unavailable_reason": reason,
@@ -689,33 +725,54 @@ class VieNeuProvider:
                 for key, value in vieneu_config.items():
                     serialized = str(value).lower() if isinstance(value, bool) else str(value)
                     config_args.extend(("--request-option", f"{key}={serialized}"))
-                command = [
-                    str(binary),
-                    *voice_args[:2],
-                    "--family",
-                    "vieneu_v3_turbo",
-                    "--model",
-                    str(self.model_path),
-                    "--backend",
-                    "cpu",
-                    "--text",
-                    phonemes,
-                    *voice_args[2:],
-                    *config_args,
-                    "--out",
-                    str(native_output),
-                ]
-                subprocess.run(command, capture_output=True, text=True, check=True)
-                if not native_output.is_file():
-                    raise RuntimeError("audio.cpp did not produce an output WAV")
+                binary_key = _file_key(binary)
+                backends = (
+                    ("metal", "cpu")
+                    if self._cli_backend(binary) == "metal"
+                    else ("cpu",)
+                )
                 import soundfile as sf
 
-                info = sf.info(str(native_output))
-                if info.frames <= 0 or info.samplerate != 48000:
-                    raise RuntimeError("audio.cpp produced an unreadable or non-48 kHz WAV")
+                for index, backend in enumerate(backends):
+                    if index:
+                        native_output.unlink(missing_ok=True)
+                    command = [
+                        str(binary),
+                        *voice_args[:2],
+                        "--family",
+                        "vieneu_v3_turbo",
+                        "--model",
+                        str(self.model_path),
+                        "--backend",
+                        backend,
+                        "--text",
+                        phonemes,
+                        *voice_args[2:],
+                        *config_args,
+                        "--out",
+                        str(native_output),
+                    ]
+                    try:
+                        subprocess.run(command, capture_output=True, text=True, check=True)
+                        if not native_output.is_file():
+                            raise RuntimeError("audio.cpp did not produce an output WAV")
+                        info = sf.info(str(native_output))
+                        if info.frames <= 0 or info.samplerate != 48000:
+                            raise RuntimeError(
+                                "audio.cpp produced an unreadable or non-48 kHz WAV"
+                            )
+                        audio, sample_rate = sf.read(
+                            str(native_output), dtype="float32", always_2d=True
+                        )
+                    except (OSError, subprocess.SubprocessError, RuntimeError):
+                        if index + 1 == len(backends):
+                            raise
+                    else:
+                        break
+                if index:
+                    self._cpu_fallback_key = binary_key
                 import numpy as np
 
-                audio, sample_rate = sf.read(str(native_output), dtype="float32", always_2d=True)
                 save_audio(
                     np.asarray(audio, dtype=np.float32),
                     str(working_output),

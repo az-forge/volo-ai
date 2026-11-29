@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -139,7 +140,8 @@ class VieNeuAssetTests(VieNeuAssetFixture, unittest.TestCase):
             ):
                 first = self.provider.status()
                 second = self.provider.status()
-        self.assertEqual(run.call_count, 1)
+        expected = 2 if sys.platform == "darwin" else 1
+        self.assertEqual(run.call_count, expected)
         self.assertEqual(manifest_probe.call_count, 1)
         self.assertEqual(first, second)
 
@@ -156,7 +158,8 @@ class VieNeuAssetTests(VieNeuAssetFixture, unittest.TestCase):
                 self.provider.status()
                 binary.write_text("#!/bin/sh\n# changed binary\n", encoding="utf-8")
                 self.provider.status()
-        self.assertEqual(run.call_count, 2)
+        expected = 4 if sys.platform == "darwin" else 2
+        self.assertEqual(run.call_count, expected)
 
     def test_download_progress_throttled_but_cancellation_checked_every_update(self):
         events = []
@@ -323,6 +326,10 @@ class VieNeuSynthesisTests(VieNeuAssetFixture, unittest.TestCase):
 
     def run_audio_cpp(self, args, **kwargs):
         self.audio_cpp_commands.append(list(args))
+        if "--version" in args:
+            return subprocess.CompletedProcess(
+                args, 0, "audio.cpp dev\nbackends: cpu\n", ""
+            )
         if args[0].endswith("ffmpeg") or args[0].endswith("ffmpeg.exe"):
             sf.write(args[-1], np.zeros(480, dtype=np.float32), 48000)
         elif "--out" in args:
@@ -617,6 +624,8 @@ class VieNeuSynthesisTests(VieNeuAssetFixture, unittest.TestCase):
 
     def test_cli_failure_removes_partial_output(self):
         def fail_after_partial(args, **kwargs):
+            if "--version" in args:
+                return self.run_audio_cpp(args, **kwargs)
             if "--out" in args:
                 Path(args[args.index("--out") + 1]).write_bytes(b"partial")
                 raise subprocess.CalledProcessError(1, args, stderr="native failure")
@@ -686,6 +695,176 @@ class VieNeuSynthesisTests(VieNeuAssetFixture, unittest.TestCase):
 
         self.assertEqual(result["audio_path"], str(expected))
         self.assertEqual(expected.read_bytes(), b"fake mp3")
+
+    def run_metal_cli(self, args, **kwargs):
+        if "--version" in args:
+            self.audio_cpp_commands.append(list(args))
+            return subprocess.CompletedProcess(
+                args, 0, "audio.cpp dev\nbackends: cpu,metal\n", ""
+            )
+        return self.run_audio_cpp(args, **kwargs)
+
+    def synth_commands(self):
+        return [command for command in self.audio_cpp_commands if "--out" in command]
+
+    def synthesize_preset(self, run):
+        with (
+            patch.dict("os.environ", {"TTS_MCP_AUDIOCPP_PATH": str(self.binary)}),
+            patch("tts_mcp.desktop_vieneu.subprocess.run", side_effect=run),
+        ):
+            return self.provider.synthesize(
+                {
+                    "text": "hello",
+                    "language": "en",
+                    "voice": "preset",
+                    "preset_id": "minh_quan_pro",
+                },
+                [],
+                self.outputs,
+            )
+
+    def status_backend(self):
+        with patch.dict("os.environ", {"TTS_MCP_AUDIOCPP_PATH": str(self.binary)}):
+            return self.provider.status()["backend"]
+
+    def test_macos_metal_cli_renders_once_on_metal(self):
+        with patch.object(sys, "platform", "darwin"):
+            result = self.synthesize_preset(self.run_metal_cli)
+            backend = self.status_backend()
+
+        commands = self.synth_commands()
+        self.assertEqual(len(commands), 1)
+        command = commands[0]
+        self.assertEqual(command[command.index("--backend") + 1], "metal")
+        self.assertEqual(backend, "metal")
+        self.assertTrue(Path(result["audio_path"]).is_file())
+
+    def test_cpu_only_cli_renders_once_on_cpu(self):
+        with patch.object(sys, "platform", "darwin"):
+            result = self.synthesize_preset(self.run_audio_cpp)
+            backend = self.status_backend()
+
+        commands = self.synth_commands()
+        self.assertEqual(len(commands), 1)
+        command = commands[0]
+        self.assertEqual(command[command.index("--backend") + 1], "cpu")
+        self.assertEqual(backend, "cpu")
+        self.assertTrue(Path(result["audio_path"]).is_file())
+
+    def test_failed_version_probe_defaults_to_cpu(self):
+        def run(args, **kwargs):
+            if "--version" in args:
+                raise OSError("cannot execute binary")
+            return self.run_audio_cpp(args, **kwargs)
+
+        with patch.object(sys, "platform", "darwin"):
+            result = self.synthesize_preset(run)
+            backend = self.status_backend()
+
+        commands = self.synth_commands()
+        self.assertEqual(len(commands), 1)
+        command = commands[0]
+        self.assertEqual(command[command.index("--backend") + 1], "cpu")
+        self.assertEqual(backend, "cpu")
+        self.assertTrue(Path(result["audio_path"]).is_file())
+
+    def test_non_macos_never_probes_metal(self):
+        with patch.object(sys, "platform", "linux"):
+            result = self.synthesize_preset(self.run_metal_cli)
+            backend = self.status_backend()
+
+        self.assertFalse(any("--version" in c for c in self.audio_cpp_commands))
+        commands = self.synth_commands()
+        self.assertEqual(len(commands), 1)
+        command = commands[0]
+        self.assertEqual(command[command.index("--backend") + 1], "cpu")
+        self.assertEqual(backend, "cpu")
+        self.assertTrue(Path(result["audio_path"]).is_file())
+
+    def test_metal_failure_retries_cpu_and_reports_cpu(self):
+        backends = []
+        stale_outputs = []
+
+        def run(args, **kwargs):
+            if "--version" in args:
+                return self.run_metal_cli(args, **kwargs)
+            self.audio_cpp_commands.append(list(args))
+            if "--out" in args:
+                backend = args[args.index("--backend") + 1]
+                native = Path(args[args.index("--out") + 1])
+                stale_outputs.append(native.exists())
+                backends.append(backend)
+                if backend == "metal":
+                    native.write_bytes(b"partial")
+                    raise subprocess.CalledProcessError(1, args, stderr="metal failed")
+                sf.write(native, np.zeros(480, dtype=np.float32), 48000)
+            return subprocess_result(args)
+
+        with patch.object(sys, "platform", "darwin"):
+            result = self.synthesize_preset(run)
+            backend = self.status_backend()
+            self.provider._probe_cache.clear()
+            with (
+                patch.dict("os.environ", {"TTS_MCP_AUDIOCPP_PATH": str(self.binary)}),
+                patch(
+                    "tts_mcp.desktop_vieneu.subprocess.run",
+                    side_effect=self.run_metal_cli,
+                ),
+            ):
+                self.assertEqual(self.provider._cli_backend(self.binary), "cpu")
+                self.binary.write_bytes(b"changed cli")
+                self.assertEqual(self.provider._cli_backend(self.binary), "metal")
+
+        self.assertEqual(backends, ["metal", "cpu"])
+        self.assertEqual(stale_outputs, [False, False])
+        self.assertEqual(backend, "cpu")
+        info = sf.info(result["audio_path"])
+        self.assertEqual(info.samplerate, 48000)
+
+    def test_metal_invalid_output_retries_cpu(self):
+        backends = []
+
+        def run(args, **kwargs):
+            if "--version" in args:
+                return self.run_metal_cli(args, **kwargs)
+            self.audio_cpp_commands.append(list(args))
+            if "--out" in args:
+                backend = args[args.index("--backend") + 1]
+                backends.append(backend)
+                native = Path(args[args.index("--out") + 1])
+                if backend == "metal":
+                    native.write_bytes(b"not a wav")
+                else:
+                    sf.write(native, np.zeros(480, dtype=np.float32), 48000)
+            return subprocess_result(args)
+
+        with patch.object(sys, "platform", "darwin"):
+            result = self.synthesize_preset(run)
+            backend = self.status_backend()
+
+        self.assertEqual(backends, ["metal", "cpu"])
+        self.assertEqual(backend, "cpu")
+        self.assertEqual(sf.info(result["audio_path"]).samplerate, 48000)
+
+    def test_metal_and_cpu_failure_removes_partial_output(self):
+        backends = []
+
+        def run(args, **kwargs):
+            if "--version" in args:
+                return self.run_metal_cli(args, **kwargs)
+            self.audio_cpp_commands.append(list(args))
+            if "--out" in args:
+                backends.append(args[args.index("--backend") + 1])
+                Path(args[args.index("--out") + 1]).write_bytes(b"partial")
+                raise subprocess.CalledProcessError(1, args, stderr="native failure")
+            return subprocess_result(args)
+
+        with patch.object(sys, "platform", "darwin"):
+            with self.assertRaisesRegex(RuntimeError, "native failure"):
+                self.synthesize_preset(run)
+
+        self.assertEqual(backends, ["metal", "cpu"])
+        self.assertEqual(list(self.outputs.glob("*")), [])
 
 
 def subprocess_result(args):

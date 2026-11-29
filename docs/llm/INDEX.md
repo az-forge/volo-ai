@@ -80,14 +80,17 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
   links to the validated release page without downloading or installing it. See
   the [architecture overview](architecture/overview.md).
 - [x] Desktop video transcription — the Transcribe view accepts one public
-  HTTPS YouTube link (Facebook secondary), streams progress through the
-  sidecar, previews the transcript and timestamped SRT, and saves the SRT
-  through the native dialog. The sidecar validates hosts, rejects
-  playlists, over-60-minute or unavailable sources, downloads audio-only to
-  a temporary directory with yt-dlp, normalizes it with bundled FFmpeg, and
-  reuses the loaded Whisper pipeline. Transcribe requires OmniVoice/Whisper
-  readiness and otherwise shows a sized OmniVoice install; synthesis is gated
-  on the selected provider. See
+  HTTPS YouTube link (Facebook secondary), checks it through `inspect_video`
+  for a preview of title, channel, duration, and usable subtitle tracks,
+  then transcribes either from a chosen subtitle track — no model, media
+  download, or FFmpeg — or through the local Whisper pipeline, and saves the
+  timestamped SRT through the native dialog. The sidecar validates hosts,
+  rejects playlists, over-60-minute or unavailable sources, downloads
+  audio-only to a temporary directory with yt-dlp, normalizes it with
+  bundled FFmpeg, and reuses the loaded Whisper pipeline for the Whisper
+  source. Transcribe is available regardless of provider readiness and
+  requires OmniVoice only for the Whisper source, which shows a sized
+  install when not ready; synthesis is gated on the selected provider. See
   [Desktop video transcription](workflows/desktop-video-transcription.md).
 - [ ] CLI generation and profile management — `tts_mcp/cli.py`.
 - [x] MCP provider setup and voice generation — `status` and `prepare_model`
