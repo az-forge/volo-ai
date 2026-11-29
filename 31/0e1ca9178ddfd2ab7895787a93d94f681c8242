@@ -1,0 +1,194 @@
+docs/agent-devkit/INDEX.md
+  s_3a78ed796a2b62::t_8fca37ba04c89e 10
+  s_a93637f28b79a9::t_f9b3fdf702292b 5
+src/tts_mcp/desktop_vieneu.py
+  s_5eb4ced6edbd88::t_4ee59df3810144 338
+  s_5eb4ced6edbd88::t_4c13a50535556b 317,319
+  s_5eb4ced6edbd88::t_b2c41f5f0213d3 729-733,736-763
+  s_5eb4ced6edbd88::t_a920674081625d 221-227,229-233,235,237-245,249,251-252
+  s_5eb4ced6edbd88::t_f147840700c749 728,764-773
+  s_5eb4ced6edbd88::t_4086dfbcbcdea2 228,234,236,246-248,250
+  s_5eb4ced6edbd88::t_708f428b4d519e 158
+  s_5eb4ced6edbd88::t_1075368989ae9b 216
+  s_61f4018805b35c::t_e750f57f2a6d48 220
+.github/workflows/release.yml
+  s_5eb4ced6edbd88::t_eec45befa318ec 164-165,170-171,177-178
+  s_5eb4ced6edbd88::t_f5c69b44a7f5aa 249-255
+  s_5eb4ced6edbd88::t_de0da6d5bfbfec 256-257
+tests/test_desktop.py
+  s_5eb4ced6edbd88::t_be3fe0d74ad2b8 126-152
+  s_9f511f82696f5c::t_2a46b6eb069b19 3852-3963
+  s_9f511f82696f5c::t_b14abfeab29280 3964-4194
+  s_5eb4ced6edbd88::t_2cbe45687e6847 100
+  s_9f511f82696f5c::t_8e52cb5a1a490d 2539-2618
+tests/test_desktop_vieneu.py
+  s_5eb4ced6edbd88::t_29da6a934508e4 4
+  s_5eb4ced6edbd88::t_b367e2a98ffec8 806-816,823-847
+  s_5eb4ced6edbd88::t_9dcb1851df1e22 627-628
+  s_5eb4ced6edbd88::t_f73fd0e9bd2a14 329-332
+  s_5eb4ced6edbd88::t_2544ce813431dd 161-162
+  s_5eb4ced6edbd88::t_cae16bf40be7cf 726-729
+  s_5eb4ced6edbd88::t_95f8bd19339279 733,745,762,774,805
+  s_5eb4ced6edbd88::t_7fce1e51218317 143-144
+  s_5eb4ced6edbd88::t_67beaf53aa6682 699-725,730-732,734-744,746-761,763-773,775-804,817-822,848-868
+docs/agent-devkit/changes/2026-11-28-28-reference-clip-guidance/design.md
+  s_a93637f28b79a9::t_082204b271b46f 1-86
+docs/llm/LOG.md
+  s_9f511f82696f5c::t_001a5d4c528346 3-21
+docs/agent-devkit/changes/2026-11-28-27-pronunciation-lexicon/delta.md
+  s_a93637f28b79a9::t_bf381b6e759ce6 1-50
+docs/agent-devkit/changes/2026-11-28-30-video-preview-subtitles/design.md
+  s_a93637f28b79a9::t_2cc9aec894a12f 1-151
+src/tts_mcp/desktop.py
+  s_9f511f82696f5c::t_6d14815dd28f43 1061-1067,1080-1081
+  s_5eb4ced6edbd88::t_2f3f5c8c4540ac 878
+  s_9f511f82696f5c::t_0e9e0ff463fccd 38
+  s_9f511f82696f5c::t_14c5a313975598 1188
+docs/llm/workflows/mcp-voice-library.md
+  s_5eb4ced6edbd88::t_1da42910359d5a 244-246
+docs/agent-devkit/changes/2026-11-28-27-pronunciation-lexicon/tasks.md
+  s_a93637f28b79a9::t_f51444ab6b669f 1-115
+README.md
+  s_5eb4ced6edbd88::t_676f8356849295 332-333,335-338
+  s_5eb4ced6edbd88::t_001fcbcb84ace7 117-119
+docs/llm/workflows/desktop-video-transcription.md
+  s_9f511f82696f5c::t_ad265ece248e18 341,346-350
+  s_9f511f82696f5c::t_14a5b5820b47ce 396
+  s_9f511f82696f5c::t_d0bab49c225845 224-253,259,265,271,276-281
+  s_9f511f82696f5c::t_e1a359776bb58f 181,193-206,208-220
+  s_9f511f82696f5c::t_84c69009ca1f86 302-303
+  s_9f511f82696f5c::t_114f4d1a56b4a4 43,48
+  s_9f511f82696f5c::t_104369eabeceb9 364-369
+  s_9f511f82696f5c::t_881ab05cdb2aa1 134-163
+docs/desktop-development.md
+  s_5eb4ced6edbd88::t_4f50c713d32e5d 87-90,93,97-98,103
+  s_5eb4ced6edbd88::t_4bb7c3c18ca4dd 278-283
+  s_5eb4ced6edbd88::t_fd34cf23f4e6e6 213-216
+docs/agent-devkit/changes/2026-11-28-30-video-preview-subtitles/tasks.md
+  s_9f511f82696f5c::t_0b32d1d44898c3 65-66
+  s_9f511f82696f5c::t_f4dde66191bae7 47-48
+  s_9f511f82696f5c::t_967bd1c911d8db 83-84
+  s_a93637f28b79a9::t_97b451b9fd5c52 93,97
+  s_9f511f82696f5c::t_f0f096a77ea4fe 56-57
+  s_9f511f82696f5c::t_09a2911a0490e0 74-75
+  s_9f511f82696f5c::t_51356af38064a8 38-39
+  s_a93637f28b79a9::t_54de90a8e7d578 1-37,40-46,49-55,58-64,67-73,76-82,85-92,94-96
+apps/desktop/src/lib/transcribe.ts
+  s_9f511f82696f5c::t_74b1529019d578 1
+docs/llm/INDEX.md
+  s_9f511f82696f5c::t_04df2d77e337c0 83-93
+scripts/build_local_common.sh
+  s_5eb4ced6edbd88::t_d3e0a174ff6fcb 266-269
+  s_5eb4ced6edbd88::t_9e1934f701581f 270-271
+  s_5eb4ced6edbd88::t_74fe484ea041ee 234,237-239,241-242,244
+tests/test_build_local_scripts.py
+  s_5eb4ced6edbd88::t_771b36c894900c 61
+  s_5eb4ced6edbd88::t_296c09411f932f 3,44-45,48-56,58,60,62-70,72,77-81,84,87-95
+  s_5eb4ced6edbd88::t_cb8adf999b2b21 46-47,57,59,71,73-76,82-83,85-86
+  s_5eb4ced6edbd88::t_06040d78753e0e 96-97
+apps/desktop/src/lib/i18n.ts
+  s_9f511f82696f5c::t_1228754c1d8a8c 570
+  s_9f511f82696f5c::t_94ba3eeeb438c5 1092
+  s_9f511f82696f5c::t_ba1cf96be5b1d1 515-517
+  s_9f511f82696f5c::t_dcf5a0b478871c 1146
+  s_9f511f82696f5c::t_74b1529019d578 1093
+  s_9f511f82696f5c::t_9a3924ee5a60d4 1667-1668
+  s_9f511f82696f5c::t_8dc089963a68e4 1690
+  s_9f511f82696f5c::t_f84f792bda209d 1621-1622,1632,1634-1642
+  s_9f511f82696f5c::t_4bbbda69ef7a3e 466-467,477,479-487
+  s_9f511f82696f5c::t_5c994ecf2e463b 1043-1044,1054,1056-1064
+apps/desktop/src/App.tsx
+  s_9f511f82696f5c::t_94afb691788c11 1516
+  s_9f511f82696f5c::t_4ae97ec61aaa8b 231-233
+  s_9f511f82696f5c::t_2a3eec0003d7e5 1541-1542
+  s_9f511f82696f5c::t_e2bbe7cfa29c9e 1646-1649,1654,1659,1662-1666,1670
+  s_9f511f82696f5c::t_0ab7166c22fe1c 44
+  s_9f511f82696f5c::t_4dba131ae51741 440,442,444-450
+  s_9f511f82696f5c::t_4262da120b088f 53
+  s_9f511f82696f5c::t_74b1529019d578 441
+  s_9f511f82696f5c::t_2feefac9f2776a 1407-1442,1458-1462
+src/tts_mcp/transcribe.py
+  s_9f511f82696f5c::t_00a326a02fd1f2 576-588
+  s_9f511f82696f5c::t_5205cb02c67b91 626
+  s_9f511f82696f5c::t_e0265ef522cc29 153-250
+  s_9f511f82696f5c::t_d59b071e9ccfb4 440-443,448-561
+  s_9f511f82696f5c::t_0dceab3e5c1520 5
+  s_9f511f82696f5c::t_f24b2f90d4e323 599-601,603
+  s_9f511f82696f5c::t_0c08e8d4bf0faf 107-108,133-138
+  s_9f511f82696f5c::t_94a63afb9ba95d 571-572
+apps/desktop/src/lib/sidecar.ts
+  s_9f511f82696f5c::t_097ba5e6d3e33a 164-180,187
+docs/llm/workflows/desktop-vieneu.md
+  s_5eb4ced6edbd88::t_2b46e21b5d2052 435-436
+  s_5eb4ced6edbd88::t_55aee9dc42272e 230-270
+  s_5eb4ced6edbd88::t_da793452ba4d3b 552
+  s_5eb4ced6edbd88::t_785baa5e3ca013 445-450
+  s_5eb4ced6edbd88::t_5745359f0745bf 134-138
+  s_5eb4ced6edbd88::t_87a1e31497ad4a 394-398
+  s_5eb4ced6edbd88::t_4b6b9843d02186 361-365
+  s_5eb4ced6edbd88::t_ae2b28d5894a86 151-153
+  s_5eb4ced6edbd88::t_5b992f5de2f163 518-524
+  s_5eb4ced6edbd88::t_69a6ad13059e52 564
+docs/agent-devkit/changes/2026-11-28-27-pronunciation-lexicon/design.md
+  s_a93637f28b79a9::t_6eb64ae6ea1383 1-121
+apps/desktop/src/components/views/TranscribeView.tsx
+  s_9f511f82696f5c::t_afc4c2bd8293b1 2-11,25-30,33-37,41-44,49,53-54,58,62-65,70,74-75,79,85-94,130,138,174-175,178,180,190-299,310,363-366
+  s_9f511f82696f5c::t_5ed1339923afd9 367
+docs/llm/architecture/overview.md
+  s_5eb4ced6edbd88::t_8a12c7669677b8 168-169
+docs/agent-devkit/changes/2026-11-28-30-video-preview-subtitles/delta.md
+  s_a93637f28b79a9::t_53f41e36cbb802 1-3,5-173
+  s_9f511f82696f5c::t_7a5f0255d26b26 4
+docs/agent-devkit/changes/2026-11-28-28-reference-clip-guidance/tasks.md
+  s_a93637f28b79a9::t_1776274096ebea 1-92
+docs/agent-devkit/changes/archive/2026-11-29-vieneu-macos-metal/delta.md
+  s_5eb4ced6edbd88::t_cf9f43d5ef57bc 1-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "310e1ca9178ddfd2ab7895787a93d94f681c8242",
+  "prompts": {},
+  "sessions": {
+    "s_3a78ed796a2b62": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "quickest-dresser",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    },
+    "s_5eb4ced6edbd88": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "mature-lavender",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    },
+    "s_61f4018805b35c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f772b65-b2f5-476a-a398-a9caf9a613bd",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    },
+    "s_9f511f82696f5c": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "calm-join",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    },
+    "s_a93637f28b79a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1c8890d-2c90-43e1-8054-2694b80bdcd9",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    }
+  }
+}
