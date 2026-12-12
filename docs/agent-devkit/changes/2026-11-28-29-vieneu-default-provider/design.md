@@ -7,7 +7,8 @@ Issue: 29
 A new install downloads only VieNeu (about 0.2 GB) and reaches the synthesis
 workspace without the OmniVoice package (about 4.5 GB: model 3.0 GB plus Whisper
 1.5 GB, measured from the model folders). OmniVoice stays one click away and is
-recommended only on machines the hardware snapshot rates as strong.
+recommended only when the hardware snapshot and reported OmniVoice backend both
+fit.
 
 Measured on Apple Silicon with 32 GB RAM: OmniVoice took about 198 s for about
 2 minutes of audio and VieNeu about 21 s, so a strong machine is a reason to
@@ -25,11 +26,15 @@ In scope:
   OmniVoice is not ready, Transcribe shows the setup screen with a sized install
   action for OmniVoice.
 - The setup screen shows OmniVoice as optional with its download size and a fit
-  label derived from the sidecar's `status.hardware` snapshot.
+  label derived from the sidecar's `status.hardware` snapshot and reported
+  OmniVoice backend.
 - The workspace provider toggle and the Settings select button do not offer a
   provider that is not ready.
 - English and Vietnamese copy, including the two sizes.
 - Wiki delta: the both-provider gate is replaced.
+- Follow-up (2026-12-12): release sidecars pin
+  `vieneu==3.8.7`, and a packaged sidecar gate proves real VieNeu preset
+  synthesis on each native release target. See `## Follow-up update`.
 
 Out of scope:
 
@@ -40,6 +45,10 @@ Out of scope:
 - Any sidecar protocol change; `status.hardware` and `prepare_model` exist.
 
 ## Behavior
+
+> Follow-up (2026-12-12): the fit-label and NVIDIA-runtime-note
+> rules below are superseded by `## Follow-up update`; the default-provider rule
+> is extended there. The rest of this section still applies.
 
 Default provider:
 
@@ -123,6 +132,9 @@ VieNeu auto-seeding still requires both providers to be ready.
 
 ## Verification
 
+> Follow-up verification is in `## Follow-up update`; the checks below remain the
+> historical 2026-11-28 verification record.
+
 - `npm --prefix apps/desktop run build` (type check and build).
 - A one-off check of the fit helper over: Apple Silicon 32 GB and 16 GB
   (strong), Apple Silicon 8 GB (weak), NVIDIA 8 GB VRAM (strong), NVIDIA 6 GB
@@ -140,6 +152,59 @@ VieNeu auto-seeding still requires both providers to be ready.
   are not exercised.
 - `python -m unittest discover -s tests -v` and `python -m compileall -q src
   tests` still pass (no Python change is planned).
+
+## Follow-up update (2026-12-12)
+
+Records the #29 acceptance review and the pending `DVP-omnivoice-fit` update.
+It supersedes the hardware-only fit rule and the setup-screen NVIDIA note above.
+Historical Tasks 1-5 results and `delta.md` are unchanged.
+
+- Defaults: the existing one-shot App behavior is preserved. With no stored
+  `volo-ai.provider`, the first `status` persists `omnivoice` only when
+  `providers.omnivoice.model_ready` is true (legacy install) and `vieneu`
+  otherwise. A stored value is never overridden by a later OmniVoice download,
+  backend refresh, or hardware refresh. No recommendation-driven fetch, switch,
+  or runtime install.
+- Fit: `hardwareFit(hardware, omniBackend)` is the only changed helper.
+  `strong` only for Apple Silicon with sidecar-reported `ram_gb` at least 16 and
+  OmniVoice backend `mps`, or NVIDIA with `gpu.vram_gb` at least 8 and backend
+  `cuda` or `cuda:<index>`. `weak` on a usable snapshot for CPU, mismatch,
+  below-threshold, or absent/unknown/unrecognized backend; `unknown` when the
+  probe failed or hardware is absent. Capacities are the sidecar-reported
+  totals; no conversion or multi-GPU aggregation. OmniVoice stays manually
+  downloadable on every machine.
+- Settings: the existing NVIDIA management section stays gated only by
+  `nvidia_runtime.supported`. Keep the section and its existing install/update/
+  remove/status controls and active state for supported systems, including
+  OmniVoice backend `cuda:0`. Remove the SetupView note. Hide only the advisory
+  copy that prompts installation when the OmniVoice backend is working CUDA;
+  unsupported systems show no hint. No automatic install.
+- Pin: `desktop-vieneu = ["vieneu==3.8.7"]`. `_check_build_environment` keeps
+  reading real installed project metadata; tests filter to the real VieNeu entry
+  and mock only the installed VieNeu version/missing distribution, with no
+  hand-written spec. 3.8.3/3.8.6/2.x/missing fail; 3.8.7 passes.
+  Base platform and optional CUDA builders consume the same extra without scope
+  changes. VieNeu v3 Turbo model/manifest/cache identities and valid assets are
+  unchanged.
+- Packaged gate: add one `--synthesize` mode to the existing release smoke
+  script. Run the actual staged bundle in a fresh temp data dir with
+  `TTS_MCP_AUDIOCPP_PATH` removed; call `prepare_model`, require VieNeu ready
+  and a non-empty preset list from `status`, use the default or first valid
+  preset, then send a short Vietnamese `provider: "vieneu"` WAV synthesis with
+  `language: "vi"`. Require the matching request-id `ok` reply and a WAV path
+  inside the temp data dir before validating readable PCM: positive rate/frame
+  count/duration and payload length equal to `nframes * nchannels * sampwidth`;
+  status-only, missing, invalid, or truncated WAV fails. No fake WAV substitutes
+  for the real artifact. Record macOS ARM64, Windows x64, and Linux x64 evidence
+  separately; all unverified in this plan-only turn. Do not trigger publication;
+  the CUDA builder has no audio.cpp and only consumes the pin.
+- Verification: `node --experimental-strip-types --test
+  apps/desktop/tests/app-helpers.test.ts`; `python -m unittest discover -s tests
+  -p "test_build_sidecar.py" -v`; `python -m unittest discover -s tests -p
+  "test_smoke_sidecar.py" -v`; `python scripts/smoke_sidecar.py
+  <staged-sidecar> --synthesize` per native host; AGENTS.md commands; the
+  document-wiki validator after docs. No CLI/MCP/REST default, subtitle, or
+  Whisper change.
 
 ## Related context
 

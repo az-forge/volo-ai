@@ -38,9 +38,11 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
 
 - [x] Desktop provider setup and offline synthesis — the desktop sidecar reports
   both providers; VieNeu is the new-install default and OmniVoice is optional
-  with a hardware fit label. The first-run screen downloads only the provider
-  the user asks for and gates synthesis on the selected provider; Settings can
-  prepare one provider on request. Synthesis routes to OmniVoice or VieNeu.
+  with a fit label that recommends it only when the probed hardware matches
+  the reported OmniVoice backend. The first-run screen downloads only the
+  provider the user asks for and gates synthesis on the selected provider;
+  Settings can prepare one provider on request. Synthesis routes to OmniVoice
+  or VieNeu.
   VieNeu has separate per-request sampler settings, and Voice Profiles can
   batch seed its validated catalog into provider-capable profiles; see the
   desktop provider workflow.
@@ -121,13 +123,15 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
   desktop sidecar. See the [API reference](../desktop-local-api.md) for routes
   and the no-token trust boundary.
 - [x] Desktop NVIDIA runtime and diagnostics — Linux x64 uses CPU PyTorch by
-  default and can install a version-matched NVIDIA sidecar from Settings;
-  failed GPU checks fall back to CPU. Logs is available during first-run setup
-  before providers are ready and exports bounded, sanitized diagnostics only
-  when requested, including failed-request context and an incomplete
-  frontend-only report if the sidecar cannot respond. The `status` response
-  also reports a best-effort `hardware` block — OS, architecture, RAM, CPU
-  threads, GPU, and free disk — that degrades per field to null. See
+  default; when the sidecar reports the platform supported, Settings shows an
+  NVIDIA section where the user explicitly installs, updates, or removes a
+  version-matched NVIDIA sidecar; failed GPU checks fall back to CPU. Logs is
+  available during first-run setup before providers are ready and exports
+  bounded, sanitized diagnostics only when requested, including failed-request
+  context and an incomplete frontend-only report if the sidecar cannot
+  respond. The `status` response also reports a best-effort `hardware` block —
+  OS, architecture, RAM, CPU threads, GPU, and free disk — that degrades per
+  field to null. See
   [Desktop runtime and
   diagnostics](workflows/desktop-runtime-diagnostics.md).
 

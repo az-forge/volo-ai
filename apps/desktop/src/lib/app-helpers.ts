@@ -95,13 +95,25 @@ export const NVIDIA_MIN_VRAM_GB = 8;
 
 export type HardwareFit = "strong" | "weak" | "unknown";
 
-export function hardwareFit(hardware: HardwareStatus | undefined): HardwareFit {
+export function hardwareFit(
+  hardware: HardwareStatus | undefined,
+  omniBackend: string | undefined,
+): HardwareFit {
   if (!hardware || !hardware.probe_ok) return "unknown";
   const vendor = hardware.gpu?.vendor?.toLowerCase() ?? null;
-  if (vendor === "apple" && (hardware.ram_gb ?? 0) >= APPLE_SILICON_MIN_RAM_GB) {
+  const backend = omniBackend?.toLowerCase() ?? "";
+  if (
+    vendor === "apple" &&
+    (hardware.ram_gb ?? 0) >= APPLE_SILICON_MIN_RAM_GB &&
+    backend === "mps"
+  ) {
     return "strong";
   }
-  if (vendor === "nvidia" && (hardware.gpu?.vram_gb ?? 0) >= NVIDIA_MIN_VRAM_GB) {
+  if (
+    vendor === "nvidia" &&
+    (hardware.gpu?.vram_gb ?? 0) >= NVIDIA_MIN_VRAM_GB &&
+    /^cuda(?::\d+)?$/.test(backend)
+  ) {
     return "strong";
   }
   return "weak";

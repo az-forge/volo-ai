@@ -36,7 +36,12 @@ Evidence: `src/tts_mcp/hardware.py`, `src/tts_mcp/desktop.py`, `tests/test_hardw
 
 The desktop app SHALL keep Linux x64 on its bundled CPU runtime by default and
 offer a version-matched optional NVIDIA CUDA sidecar that falls back to CPU
-when the installed sidecar cannot pass its CUDA health check.
+when the installed sidecar cannot pass its CUDA health check. The Settings
+NVIDIA section — its status badge and install, update, cancel, and remove
+controls — is shown only while the sidecar reports `nvidia_runtime.supported`
+(Linux x64); nothing installs, updates, or removes the runtime without an
+explicit user action, and only the section's advisory copy is hidden while
+the OmniVoice backend already reports working CUDA (`cuda` or `cuda:N`).
 
 #### Scenario: CUDA runtime is unavailable
 
@@ -44,7 +49,19 @@ when the installed sidecar cannot pass its CUDA health check.
 - WHEN the bundled Linux sidecar starts
 - THEN the app remains available on CPU and records the fallback reason locally
 
-Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/lib/sidecar.ts`, `src/tts_mcp/desktop.py`, `src/tts_mcp/desktop_runtime.py`, `tests/test_desktop.py`, `tests/test_desktop_runtime.py`
+#### Scenario: Settings section on a supported platform
+
+- GIVEN the sidecar reports `nvidia_runtime.supported` true
+- WHEN the user opens Settings
+- THEN the NVIDIA section shows its status badge and the install, update, cancel, or remove controls appropriate to the current state, and only the advisory copy is hidden while the OmniVoice backend reports `cuda` or `cuda:N`
+
+#### Scenario: unsupported platform
+
+- GIVEN the sidecar does not report `nvidia_runtime.supported`
+- WHEN the user opens Settings
+- THEN no NVIDIA section or controls are shown
+
+Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/lib/sidecar.ts`, `apps/desktop/src/components/views/SettingsView.tsx`, `src/tts_mcp/desktop.py`, `src/tts_mcp/desktop_runtime.py`, `tests/test_desktop.py`, `tests/test_desktop_runtime.py`
 
 ### DSET-local-diagnostics
 
@@ -173,7 +190,9 @@ or disk writes, and does not log GPU details.
 
 ## Authorization & constraints
 
-- NVIDIA runtime controls are shown only when the sidecar reports Linux x64.
+- NVIDIA runtime controls are shown only when the sidecar reports
+  `nvidia_runtime.supported` (Linux x64); installing, updating, and removing
+  the runtime each require an explicit user action.
 - App version and target must match the downloaded format-2 manifest. Fixed
   part names, archive and expanded sizes, checksums, member paths and types, and
   the entrypoint are validated before the installed worker is selected. Archive
@@ -264,6 +283,7 @@ or disk writes, and does not log GPU details.
 - `tests/test_hardware.py`
 - `apps/desktop/src/App.tsx`
 - `apps/desktop/src/lib/sidecar.ts`
+- `apps/desktop/src/components/views/SettingsView.tsx`
 - `apps/desktop/src/lib/diagnostics.ts`
 - `apps/desktop/src/lib/i18n.ts`
 - `apps/desktop/src-tauri/capabilities/default.json`

@@ -104,11 +104,7 @@ function SetupScreen({
   );
   const otherProvider: ProviderId = neededProvider === "omnivoice" ? "vieneu" : "omnivoice";
   const otherReady = providerIsReady(providers?.[otherProvider]);
-  const fit = hardwareFit(hardware);
-  const nvidiaRuntimeNote =
-    fit === "strong" &&
-    hardware?.gpu?.vendor?.toLowerCase() === "nvidia" &&
-    omniBackend?.toLowerCase() !== "cuda";
+  const fit = hardwareFit(hardware, omniBackend);
 
   return (
     <main className="flex min-h-screen items-center justify-center overflow-auto bg-(--background) px-6 py-10 text-(--foreground)">
@@ -192,12 +188,6 @@ function SetupScreen({
                             )}
                           </div>
                         </div>
-
-                        {id === "omnivoice" && nvidiaRuntimeNote && (
-                          <p className="mt-2 text-xs leading-5 text-(--muted-foreground)">
-                            {copy.omniNvidiaRuntimeNote}
-                          </p>
-                        )}
 
                         <Progress value={progress} className="mt-3" />
                         <p className="mt-2 text-xs leading-5 text-(--muted-foreground)">

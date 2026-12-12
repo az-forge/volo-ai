@@ -161,6 +161,14 @@ class VieNeuAssetTests(VieNeuAssetFixture, unittest.TestCase):
         expected = 4 if sys.platform == "darwin" else 2
         self.assertEqual(run.call_count, expected)
 
+    def test_ready_model_does_not_redownload(self):
+        self.write_complete_assets()
+        with patch.object(self.provider, "_download_patterns") as download:
+            result = self.provider.ensure_model()
+
+        self.assertEqual(result, {"ready": True})
+        download.assert_not_called()
+
     def test_download_progress_throttled_but_cancellation_checked_every_update(self):
         events = []
         cancel_checks = []

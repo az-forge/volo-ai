@@ -30,13 +30,14 @@ The desktop sidecar is launched by Tauri. The development launcher can use the
 repository sidecar wrapper, but release packaging must use the PyInstaller
 onedir folder produced below.
 
-The first-run screen requires both OmniVoice and VieNeu-TTS to be ready before
-the synthesis workspace opens. One explicit preparation action starts all
-missing model downloads concurrently and reuses complete assets already in
-app data. The Model tab can be reopened to inspect and install either provider;
-its detailed model fields describe OmniVoice. VieNeu presets come from the
-pinned local manifest, and the workspace also offers saved Clone profiles and
-one-off reference files.
+The first-run screen gates the synthesis workspace on the selected provider:
+the needed provider is listed first and the other marked optional, each with
+its own download action, progress, and error. Downloads start only for the
+provider the user asks for and can run concurrently when the user starts
+both; complete assets already in app data are reused. The Model tab can be
+reopened to inspect and install either provider; its detailed model fields
+describe OmniVoice. VieNeu presets come from the pinned local manifest, and
+the workspace also offers saved Clone profiles and one-off reference files.
 
 The React UI uses `i18next` and `react-i18next` for its English/Vietnamese
 interface locale. Tailwind CSS v4 is loaded from `src/styles.css` through the
@@ -81,7 +82,7 @@ python scripts/build_sidecar.py \
 ```
 
 The script first verifies that the environment satisfies the declared
-`[mp3,desktop-vieneu]` extras (for example `vieneu>=3.8.3,<4`) and aborts
+`[mp3,desktop-vieneu]` extras (for example `vieneu==3.8.7`) and aborts
 before packaging when it does not.
 
 Check out audio.cpp at `v0.9.0` and build its CLI on the matching host. The
@@ -202,10 +203,10 @@ npm --prefix apps/desktop run build
 npm --prefix apps/desktop run tauri build
 ```
 
-The first-run screen downloads incomplete OmniVoice and VieNeu assets only
-after the user starts setup, and runs those downloads concurrently. Later runs
-reuse complete assets from the platform app-data directory. Keep model weights
-out of the installer.
+The first-run screen downloads each provider's incomplete assets only after
+the user starts that provider's download; the two providers can download
+concurrently when the user starts both. Later runs reuse complete assets from
+the platform app-data directory. Keep model weights out of the installer.
 
 ## Local release builds
 

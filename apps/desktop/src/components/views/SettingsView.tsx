@@ -489,9 +489,11 @@ function SettingsView({
                         <h3 className="mt-2 text-base font-semibold">
                           {copy.optionalNvidiaSupport}
                         </h3>
-                        <p className="mt-2 text-sm leading-6 text-(--muted-foreground)">
-                          {copy.nvidiaRuntimeDescription}
-                        </p>
+                        {!/^cuda(?::\d+)?$/i.test(providers?.omnivoice?.backend ?? "") && (
+                          <p className="mt-2 text-sm leading-6 text-(--muted-foreground)">
+                            {copy.nvidiaRuntimeDescription}
+                          </p>
+                        )}
                       </div>
                       <Badge variant={nvidiaRuntime.active ? "success" : "secondary"}>
                         {nvidiaRuntime.active

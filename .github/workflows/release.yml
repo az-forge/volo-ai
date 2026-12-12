@@ -267,7 +267,7 @@ jobs:
       - name: Smoke-test the packaged sidecar on macOS and Linux
         if: matrix.os != 'windows'
         shell: bash
-        run: python scripts/smoke_sidecar.py apps/desktop/src-tauri/sidecar/tts-sidecar
+        run: python scripts/smoke_sidecar.py apps/desktop/src-tauri/sidecar/tts-sidecar --synthesize
 
       - name: Package the desktop sidecar on Windows
         if: matrix.os == 'windows'
@@ -291,7 +291,7 @@ jobs:
       - name: Smoke-test the packaged sidecar on Windows
         if: matrix.os == 'windows'
         shell: pwsh
-        run: python scripts/smoke_sidecar.py apps/desktop/src-tauri/sidecar/tts-sidecar
+        run: python scripts/smoke_sidecar.py apps/desktop/src-tauri/sidecar/tts-sidecar --synthesize
 
       - name: Build Tauri desktop bundles
         run: npm --prefix apps/desktop run tauri build

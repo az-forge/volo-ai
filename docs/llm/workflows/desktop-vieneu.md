@@ -4,37 +4,49 @@
 
 ### DVP-default-provider
 
-The desktop UI SHALL select VieNeu on a new install and keep a stored provider choice, or OmniVoice when it is already ready and no choice is stored, on an existing install.
+The desktop UI SHALL store a provider choice on the first sidecar status when none is stored — OmniVoice when its `model_ready` flag is true, VieNeu otherwise — and keep a stored choice through later provider readiness and backend refreshes.
 
 #### Scenario: new install
 
-- GIVEN no provider choice is stored and OmniVoice is not ready
+- GIVEN no provider choice is stored and the first status reports OmniVoice `model_ready` false
 - WHEN the first sidecar status arrives
-- THEN VieNeu is stored and selected, and a later OmniVoice download does not change the selection
+- THEN VieNeu is stored and selected, and a later OmniVoice download or readiness change does not change the selection
 
-#### Scenario: install from before the default changed
+#### Scenario: OmniVoice model already ready
 
-- GIVEN no provider choice is stored and the OmniVoice model is ready
+- GIVEN no provider choice is stored and the first status reports OmniVoice `model_ready` true, regardless of its other readiness flags
 - WHEN the first sidecar status arrives
 - THEN OmniVoice is stored and stays the selected provider
 
 #### Scenario: stored choice
 
 - GIVEN a provider choice is stored
-- WHEN the app starts
+- WHEN the app starts or later status refreshes change provider readiness or backends
 - THEN that choice is kept
 
 Evidence: `apps/desktop/src/App.tsx`
 
 ### DVP-omnivoice-fit
 
-The desktop setup screen SHALL show OmniVoice's download size with a fit label from the sidecar hardware snapshot, recommended on Apple Silicon with at least 16 GB RAM or NVIDIA with at least 8 GB VRAM, not recommended on other probed hardware, and absent when the probe failed, without blocking OmniVoice on any hardware.
+The desktop setup screen SHALL show OmniVoice's download size with a fit label combining the sidecar hardware snapshot with the reported OmniVoice compute backend — recommended only on Apple Silicon with at least 16 GB RAM while OmniVoice reports `mps`, or on an NVIDIA GPU with at least 8 GB VRAM while OmniVoice reports `cuda` or `cuda:N` — not recommended on other probed hardware or backends, and absent when the probe failed, without blocking OmniVoice on any hardware.
 
-#### Scenario: strong machine
+#### Scenario: strong machine on the matching backend
 
-- GIVEN the hardware snapshot reports Apple Silicon with 16 GB or more RAM
+- GIVEN the hardware snapshot reports Apple Silicon with 16 GB or more RAM and OmniVoice reports the `mps` backend
 - WHEN the setup screen lists OmniVoice
 - THEN it shows the download size and a recommended label
+
+#### Scenario: NVIDIA on a CUDA backend
+
+- GIVEN the hardware snapshot reports an NVIDIA GPU with 8 GB or more VRAM and OmniVoice reports `cuda` or `cuda:N`
+- WHEN the setup screen lists OmniVoice
+- THEN it shows the download size and a recommended label
+
+#### Scenario: strong hardware on a non-matching backend
+
+- GIVEN the hardware snapshot reports a strong condition but OmniVoice reports another backend — Apple Silicon on `metal` or `cpu`, NVIDIA on `mps` or `metal`, or an absent or unrecognized backend
+- WHEN the setup screen lists OmniVoice
+- THEN it shows the download size and a not-recommended label, and the download button still works
 
 #### Scenario: other probed hardware
 
@@ -48,13 +60,7 @@ The desktop setup screen SHALL show OmniVoice's download size with a fit label f
 - WHEN the setup screen lists OmniVoice
 - THEN it shows the download size and no fit label
 
-#### Scenario: NVIDIA without the CUDA runtime
-
-- GIVEN the fit is recommended because of an NVIDIA GPU and OmniVoice reports a backend other than `cuda`
-- WHEN the setup screen lists OmniVoice
-- THEN it notes that the NVIDIA runtime must be installed in Settings for OmniVoice to run fast
-
-Evidence: `apps/desktop/src/lib/app-helpers.ts`, `apps/desktop/src/components/views/SetupView.tsx`, `apps/desktop/src/lib/sidecar.ts`
+Evidence: `apps/desktop/src/lib/app-helpers.ts`, `apps/desktop/tests/app-helpers.test.ts`, `apps/desktop/src/components/views/SetupView.tsx`, `apps/desktop/src/lib/sidecar.ts`
 
 ### DVP-profile-availability
 
@@ -438,10 +444,14 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
   frozen sidecar restores pre-launch library-path environment values at
   startup so spawned helpers such as FFmpeg and `audiocpp_cli` resolve their
   own libraries instead of the bundled ones.
-- Windows x64 package smoke verifies the bundled CLI: the staged sidecar
-  folder and the installed Tauri resource folder must contain
-  `audiocpp-cli-x86_64-pc-windows-msvc.exe` — the exact filename the frozen
-  resolver probes — and the binary must answer `--help`.
+- Each release build-matrix target smoke-verifies its staged sidecar folder
+  with `scripts/smoke_sidecar.py --synthesize`: the bundled FFmpeg and exactly
+  one `audiocpp-cli-<target>` binary must pass their launch checks, and the
+  sidecar must answer an invalid-JSON probe, complete `prepare_model` and a
+  ready `status`, and run a real VieNeu `synthesize` that writes a complete
+  readable PCM WAV inside an isolated data directory. Local build scripts and
+  routine CI run the same gate without `--synthesize` (launch checks plus a
+  status probe only).
 - VieNeu status caches its expensive probes — the `audiocpp_cli --help` run,
   the macOS `--version` `backends:` line parse, and the preset/model asset
   reads — keyed by the probed files' paths, modification times, and sizes, so
@@ -527,9 +537,10 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
 - `tests/test_build_sidecar.py` checks target-named sidecar and audio.cpp
   staging and collection of the optional VieNeu packages.
 - `tests/test_smoke_sidecar.py` checks the package smoke gate: bundled FFmpeg
-  launch, sidecar JSONL replies, and the Windows x64 requirement for
-  `audiocpp-cli-x86_64-pc-windows-msvc.exe` beside the sidecar plus its
-  `--help` launch.
+  and `audiocpp-cli-<target>` launch checks that reject backup or prefix-only
+  names, the JSONL status probe, and the `--synthesize` path — matching reply
+  IDs, typed provider readiness and preset selection, the audio path staying
+  inside the isolated data dir, and complete PCM WAV validation.
 - `tests/test_cli.py` covers terminal command behavior and VieNeu preset
   profile labels.
 - `tests/test_engine.py` covers the OmniVoice device hint behind `status`: a
@@ -566,6 +577,7 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
 - `tests/test_engine.py`
 - `.github/workflows/release.yml`
 - `apps/desktop/src/lib/app-helpers.ts`
+- `apps/desktop/tests/app-helpers.test.ts`
 - `apps/desktop/src/components/views/SetupView.tsx`
 - `apps/desktop/src/components/views/WorkspaceView.tsx`
 - `apps/desktop/src/components/views/SettingsView.tsx`

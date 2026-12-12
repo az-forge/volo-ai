@@ -30,7 +30,8 @@ again to update. Manual installers remain on the
 
 ## Current release scope
 
-- Download OmniVoice assets on first launch with progress feedback.
+- VieNeu v3 Turbo is the default provider on new installs; OmniVoice is
+  optional and downloaded separately, with progress feedback.
 - Generate speech with an automatic voice.
 - Clone a voice from a local audio file.
 - Save and reuse local voice profiles.
@@ -282,10 +283,11 @@ cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
 
 Manual smoke flow:
 
-1. Open the app; if either provider is incomplete, start the combined setup and
-   confirm both providers become ready before the synthesis workspace opens.
-   Reopen the app and confirm complete model assets are reused.
-2. Render an automatic English voice and play the result.
+1. Open the app; if the selected provider is incomplete, start its download
+   from the setup screen and confirm it becomes ready before the synthesis
+   workspace opens. The other provider is optional and can be downloaded
+   separately. Reopen the app and confirm complete model assets are reused.
+2. Render a VieNeu preset or an automatic English voice and play the result.
 3. Switch to Vietnamese, enter Vietnamese text, and render again.
 4. Choose `Clone from file`, select a short voice recording, optionally add
    its transcript, and render.
