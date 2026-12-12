@@ -246,6 +246,47 @@ def _configure_stdio_utf8() -> None:
             reconfigure(encoding="utf-8")
 
 
+def _private_request_stream() -> TextIO:
+    """Return the stream to read protocol requests from.
+
+    On Windows a thread blocked in a synchronous ReadFile on the stdin pipe
+    stalls every other operation on that pipe. DLLs that query the standard
+    handles while loading (numpy's OpenBLAS does) then hang the import, and so
+    the request that triggered it, until the next line arrives on stdin. Read
+    requests from a private duplicate of the pipe instead, and point the
+    standard input handle and fd 0 at NUL, so nothing else ever touches it.
+    Elsewhere, and if the swap fails, keep reading sys.stdin.
+    """
+    if sys.platform != "win32":
+        return sys.stdin
+    try:
+        import ctypes
+        import msvcrt
+
+        request_fd = os.dup(sys.stdin.fileno())
+        null_fd = os.open(os.devnull, os.O_RDONLY)
+        try:
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.SetStdHandle.argtypes = (ctypes.c_uint32, ctypes.c_void_p)
+            kernel32.SetStdHandle.restype = ctypes.c_int
+            std_input_handle = ctypes.c_uint32(-10).value
+            if not kernel32.SetStdHandle(std_input_handle, msvcrt.get_osfhandle(null_fd)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            os.dup2(null_fd, 0)
+        except BaseException:
+            os.close(request_fd)
+            raise
+        finally:
+            os.close(null_fd)
+        return os.fdopen(request_fd, "r", encoding="utf-8")
+    except (OSError, ValueError, AttributeError, ImportError) as exc:
+        print(
+            f"[tts-mcp] Could not move stdin off the standard handle: {exc}",
+            file=sys.stderr,
+        )
+        return sys.stdin
+
+
 def _resolve_ffmpeg() -> str | None:
     bundled_root = getattr(sys, "_MEIPASS", None)
     candidates = []
@@ -1374,7 +1415,8 @@ def main() -> None:
             code="cpu",
             message=fallback_reason,
         )
-    run_protocol(sys.stdin, sys.stdout, get_engine(), VieNeuProvider(DATA_DIR))
+    requests = _private_request_stream()
+    run_protocol(requests, sys.stdout, get_engine(), VieNeuProvider(DATA_DIR))
 
 
 if __name__ == "__main__":

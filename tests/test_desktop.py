@@ -4242,3 +4242,40 @@ class TranscribeSubtitlesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StdinHandleTests(unittest.TestCase):
+    def test_private_request_stream_keeps_stdin_off_windows(self):
+        with patch.object(desktop_module.sys, "platform", "linux"):
+            self.assertIs(desktop_module._private_request_stream(), sys.stdin)
+
+    def test_private_request_stream_falls_back_to_stdin_when_swap_fails(self):
+        errors = io.StringIO()
+        with (
+            patch.object(desktop_module.sys, "platform", "win32"),
+            patch.object(desktop_module.os, "dup", side_effect=OSError("no dup")),
+            patch.object(desktop_module.sys, "stderr", errors),
+        ):
+            self.assertIs(desktop_module._private_request_stream(), sys.stdin)
+        self.assertIn("Could not move stdin", errors.getvalue())
+
+
+class StallTracebackTests(unittest.TestCase):
+    def test_arms_faulthandler_only_for_a_positive_number(self):
+        cases = {None: None, "": None, "abc": None, "0": None, "-5": None, "nan": None, "45": 45.0}
+        for value, expected in cases.items():
+            with self.subTest(value=value):
+                env = {} if value is None else {"TTS_MCP_TRACEBACK_AFTER": value}
+                with (
+                    patch.dict(desktop_module.os.environ, env, clear=True),
+                    patch.object(
+                        desktop_module.faulthandler, "dump_traceback_later"
+                    ) as dump,
+                ):
+                    desktop_module._arm_stall_traceback()
+                if expected is None:
+                    dump.assert_not_called()
+                else:
+                    dump.assert_called_once()
+                    self.assertEqual(dump.call_args.args[0], expected)
+                    self.assertTrue(dump.call_args.kwargs["repeat"])
