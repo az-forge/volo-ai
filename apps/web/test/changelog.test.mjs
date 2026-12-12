@@ -168,6 +168,7 @@ test("release lookup fetches the exact tag endpoint and keeps validated assets",
       { name: "volo-ai_v1.0.0_macos_arm64.zip", size: 1024, browser_download_url: "https://example.com/fake.zip" },
       { name: "volo-ai_v1.0.0_macos_arm64.exe", size: -1, browser_download_url: `${ASSET_BASE}/v1.0.0/volo-ai_v1.0.0_macos_arm64.exe` },
       { name: "volo-ai_v1.0.0_macos_arm64.dmg", size: 1024, browser_download_url: `${ASSET_BASE}/v1.0.0/volo-ai_v1.0.0_macos_arm64.dmg?query=1` },
+      asset("v1.0.0", "macos_arm64", "app.tar.gz"),
     ],
   });
 

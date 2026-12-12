@@ -40,6 +40,7 @@ INSTALLER_EXTENSIONS = (
     ".tar.gz",
     ".zip",
 )
+RELEASE_METADATA = {"latest.json", "install.sh", "install.ps1"}
 
 
 def _sha256(path: Path) -> str:
@@ -567,7 +568,7 @@ def verify_release_assets(assets_dir: Path, version: str) -> list[Path]:
         if path.name.startswith(prefix)
         and any(path.name.endswith(extension) for extension in INSTALLER_EXTENSIONS)
     }
-    unknown = {path.name for path in assets} - recognized - installer_names
+    unknown = {path.name for path in assets} - recognized - installer_names - RELEASE_METADATA
     if unknown:
         raise ValueError("Unexpected release asset(s): " + ", ".join(sorted(unknown)))
     return assets

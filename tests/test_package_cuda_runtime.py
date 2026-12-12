@@ -83,15 +83,20 @@ class PackageCudaRuntimeTests(unittest.TestCase):
             )
             for name, content in (
                 ("volo-ai_v0.1.1_macos_arm64.dmg", b"mac"),
+                ("volo-ai_v0.1.1_macos_arm64.app.tar.gz", b"mac-archive"),
                 ("volo-ai_v0.1.1_windows_x64.msi", b"win"),
+                ("volo-ai_v0.1.1_windows_x64.exe", b"win-exe"),
                 ("volo-ai_v0.1.1_linux_x64.deb", b"deb"),
                 ("volo-ai_v0.1.1_linux_x64.rpm", b"rpm"),
                 ("volo-ai_v0.1.1_linux_x64.appimage", b"appimage"),
+                ("latest.json", b"{}"),
+                ("install.sh", b"#!/bin/sh\n"),
+                ("install.ps1", b"# install\n"),
             ):
                 (assets / name).write_bytes(content)
 
             verified = verify_release_assets(assets, "0.1.1")
-            self.assertEqual(len(verified), 6 + len(manifest["parts"]))
+            self.assertEqual(len(verified), 11 + len(manifest["parts"]))
             cuda_assets = root / "cuda-assets"
             cuda_assets.mkdir()
             for path in assets.glob("volo-ai_v0.1.1_linux_x64_cuda*"):
@@ -152,6 +157,23 @@ class PackageCudaRuntimeTests(unittest.TestCase):
             (payload / "outside-link").symlink_to("../../outside")
             with self.assertRaisesRegex(ValueError, "symlink escapes"):
                 split_payload(payload, root / "assets", "0.1.1")
+
+    def test_release_verifier_rejects_unknown_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            assets = root / "assets"
+            split_payload(make_payload(root / "sidecar"), assets, "0.1.1")
+            for name, content in (
+                ("volo-ai_v0.1.1_macos_arm64.dmg", b"mac"),
+                ("volo-ai_v0.1.1_windows_x64.msi", b"win"),
+                ("volo-ai_v0.1.1_linux_x64.deb", b"deb"),
+                ("volo-ai_v0.1.1_linux_x64.rpm", b"rpm"),
+                ("volo-ai_v0.1.1_linux_x64.appimage", b"appimage"),
+            ):
+                (assets / name).write_bytes(content)
+            (assets / "notes.txt").write_bytes(b"notes")
+            with self.assertRaisesRegex(ValueError, "Unexpected release asset"):
+                verify_release_assets(assets, "0.1.1")
 
     def test_release_verifier_requires_all_installer_targets(self):
         with tempfile.TemporaryDirectory() as tmp:

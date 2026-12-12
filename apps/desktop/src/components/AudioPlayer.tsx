@@ -16,6 +16,7 @@ import {
   Music2,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Waveform } from "@/components/ui/waveform";
 import { Button } from "@/components/ui/button";
 import { cn } from "../lib/utils";
 import type { UiCopy } from "../lib/i18n";
@@ -229,8 +230,6 @@ export function AudioPlayer({
     }
   };
 
-  const progressFraction = duration > 0 ? (currentTime / duration) * 100 : 0;
-
   return (
     <div
       className={cn(
@@ -251,9 +250,7 @@ export function AudioPlayer({
               <span className="text-sm font-semibold text-(--foreground)">
                 {voiceName ? voiceName : copy.renderedTake}
               </span>
-              <Badge variant="outline">
-                {format.toUpperCase()}
-              </Badge>
+              <Badge variant="outline">{format.toUpperCase()}</Badge>
               {sampleRate && (
                 <span className="font-mono text-[10px] uppercase tracking-wider text-(--muted-foreground)">
                   {Math.round(sampleRate / 1000)} kHz
@@ -293,7 +290,12 @@ export function AudioPlayer({
           )}
 
           {onExport && (
-            <Button variant="secondary" size="sm" onClick={onExport} className="h-8 gap-1.5 text-xs">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onExport}
+              className="h-8 gap-1.5 text-xs"
+            >
               <Download className="size-3.5" />
               <span>{copy.export}</span>
             </Button>
@@ -301,31 +303,50 @@ export function AudioPlayer({
         </div>
       </div>
 
-      {/* Middle row: Interactive Waveform / Scrubber Bar */}
+      {/* Middle row: Interactive waveform scrubber */}
       <div className="space-y-1.5">
         <div
           ref={progressBarRef}
           onClick={handleProgressBarClick}
           onMouseMove={handleProgressBarMouseMove}
           onMouseLeave={handleProgressBarMouseLeave}
-          className="relative h-3 w-full cursor-pointer rounded-full bg-(--surface-muted) py-0.5 transition-all hover:h-3.5"
+          onKeyDown={(event) => {
+            if (event.key === "ArrowRight") {
+              event.preventDefault();
+              skip(5);
+            }
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              skip(-5);
+            }
+            if (event.key === "Home") {
+              event.preventDefault();
+              seek(0);
+            }
+            if (event.key === "End") {
+              event.preventDefault();
+              seek(duration);
+            }
+          }}
+          role="slider"
+          tabIndex={0}
+          aria-label={copy.renderedTake}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration)}
+          aria-valuenow={Math.round(currentTime)}
+          className="relative cursor-pointer rounded-md py-1 outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
-          {/* Progress fill */}
-          <div
-            className="absolute left-0 top-0 h-full rounded-full bg-(--accent) transition-[width] duration-75"
-            style={{ width: `${progressFraction}%` }}
+          <Waveform
+            seed={audioPath}
+            progress={duration > 0 ? currentTime / duration : 0}
+            label={copy.renderedTake}
+            bars={72}
+            className="h-10"
           />
 
-          {/* Scrubber thumb */}
-          <div
-            className="absolute top-1/2 -ml-2 size-4 -translate-y-1/2 rounded-full border-2 border-(--surface) bg-(--accent) shadow-md transition-transform group-hover:scale-110"
-            style={{ left: `${progressFraction}%` }}
-          />
-
-          {/* Hover preview tooltip */}
           {hoverTime !== null && (
             <div
-              className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-md bg-(--foreground) px-1.5 py-0.5 font-mono text-[10px] font-semibold text-(--background) shadow"
+              className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md border border-(--border-strong) bg-(--surface-strong) px-1.5 py-0.5 font-mono text-[10px] font-semibold text-(--foreground) shadow-(--shadow-raised)"
               style={{ left: `${hoverPosition}%` }}
             >
               {formatTime(hoverTime)}
@@ -333,8 +354,7 @@ export function AudioPlayer({
           )}
         </div>
 
-        {/* Timestamps */}
-        <div className="flex items-center justify-between font-mono text-[11px] font-medium text-(--muted-foreground)">
+        <div className="flex items-center justify-between font-mono text-[10px] font-medium text-(--muted-foreground) tabular-nums">
           <span>{formatTime(currentTime)}</span>
           <span>{formatTime(duration)}</span>
         </div>
@@ -344,12 +364,7 @@ export function AudioPlayer({
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         {/* Play / Pause / Skip controls */}
         <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => skip(-5)}
-            title="-5s"
-          >
+          <Button variant="ghost" size="icon-sm" onClick={() => skip(-5)} title="-5s">
             <Rewind data-icon="inline-start" />
           </Button>
 
@@ -368,21 +383,11 @@ export function AudioPlayer({
             )}
           </Button>
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => skip(5)}
-            title="+5s"
-          >
+          <Button variant="ghost" size="icon-sm" onClick={() => skip(5)} title="+5s">
             <FastForward data-icon="inline-start" />
           </Button>
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => seek(0)}
-            title="Replay from start"
-          >
+          <Button variant="ghost" size="icon-sm" onClick={() => seek(0)} title="Replay from start">
             <RotateCcw data-icon="inline-start" />
           </Button>
         </div>
@@ -528,7 +533,7 @@ export function InlineAudioPreview({
         variant={isPlaying ? "default" : "outline"}
         size="xs"
         onClick={toggle}
-        aria-label={isPlaying ? pauseLabel : label ?? "Preview"}
+        aria-label={isPlaying ? pauseLabel : (label ?? "Preview")}
         className="font-mono"
       >
         {isPlaying ? (

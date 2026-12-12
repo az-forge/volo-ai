@@ -12,6 +12,9 @@
   seeding, and synthesis through the native audio.cpp CLI.
 - [Desktop audio history](workflows/desktop-audio-history.md) — local WAV/MP3
   history with numbered pagination and existing playback/file actions.
+- [Desktop UI shell](workflows/desktop-ui-shell.md) — Studio Console shell,
+  navigation, command palette, keyboard shortcuts, themes, transport bar,
+  shared states, and responsive breakpoints.
 - [Desktop video transcription](workflows/desktop-video-transcription.md) —
   public YouTube-first (Facebook secondary) video links fetched with yt-dlp,
   normalized through bundled FFmpeg, transcribed locally into timestamped SRT,
@@ -34,9 +37,12 @@ source-backed deep coverage below. The remaining desktop behaviors are mapped
 in the architecture overview but do not yet have dedicated wiki feature pages:
 
 - [x] Desktop provider setup and offline synthesis — the desktop sidecar reports
-  both providers, the first-run screen prepares all missing providers
-  concurrently and blocks synthesis until both are ready, and Settings can
-  prepare one provider on request. Synthesis routes to OmniVoice or VieNeu.
+  both providers; VieNeu is the new-install default and OmniVoice is optional
+  with a fit label that recommends it only when the probed hardware matches
+  the reported OmniVoice backend. The first-run screen downloads only the
+  provider the user asks for and gates synthesis on the selected provider;
+  Settings can prepare one provider on request. Synthesis routes to OmniVoice
+  or VieNeu.
   VieNeu has separate per-request sampler settings, and Voice Profiles can
   batch seed its validated catalog into provider-capable profiles; see the
   desktop provider workflow.
@@ -65,19 +71,28 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
   legacy outputs without synthesis metadata, in newest-first numbered pages of
   20 items; it plays, renames, copies paths, and confirms deletion. See the
   [Desktop audio history workflow](workflows/desktop-audio-history.md).
+- [x] Desktop UI shell — the Studio Console shell groups six destinations in a
+  full sidebar or a 72 px icon rail, exposes a command palette and
+  `⌘1`..`⌘6`/`⌘Enter` shortcuts, supports light, dark, and system themes, and
+  renders a persistent workspace transport bar. See the
+  [Desktop UI shell workflow](workflows/desktop-ui-shell.md).
 - [x] Desktop update notices — startup checks the latest stable GitHub release
   without blocking app startup, at most once per 24 hours; Settings supports a
   manual check that can resurface a dismissed update, and a localized banner
   links to the validated release page without downloading or installing it. See
   the [architecture overview](architecture/overview.md).
 - [x] Desktop video transcription — the Transcribe view accepts one public
-  HTTPS YouTube link (Facebook secondary), streams progress through the
-  sidecar, previews the transcript and timestamped SRT, and saves the SRT
-  through the native dialog. The sidecar validates hosts, rejects
-  playlists, over-60-minute or unavailable sources, downloads audio-only to
-  a temporary directory with yt-dlp, normalizes it with bundled FFmpeg, and
-  reuses the loaded Whisper pipeline. Transcribe requires OmniVoice/Whisper
-  readiness; synthesis still requires both providers. See
+  HTTPS YouTube link (Facebook secondary), checks it through `inspect_video`
+  for a preview of title, channel, duration, and usable subtitle tracks,
+  then transcribes either from a chosen subtitle track — no model, media
+  download, or FFmpeg — or through the local Whisper pipeline, and saves the
+  timestamped SRT through the native dialog. The sidecar validates hosts,
+  rejects playlists, over-60-minute or unavailable sources, downloads
+  audio-only to a temporary directory with yt-dlp, normalizes it with
+  bundled FFmpeg, and reuses the loaded Whisper pipeline for the Whisper
+  source. Transcribe is available regardless of provider readiness and
+  requires OmniVoice only for the Whisper source, which shows a sized
+  install when not ready; synthesis is gated on the selected provider. See
   [Desktop video transcription](workflows/desktop-video-transcription.md).
 - [ ] CLI generation and profile management — `tts_mcp/cli.py`.
 - [x] MCP provider setup and voice generation — `status` and `prepare_model`
@@ -97,16 +112,27 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
   GitHub Ideas and the repository for manual starring; header/footer branding
   and the browser icon use the supplied Volo logo. A Ko-fi Floating Button is
   available across the localized web pages and opens the Volo AI support panel.
+- [x] Curl installers — `install.sh` installs the macOS (Apple Silicon)
+  `.app.tar.gz` into `~/Applications` after `codesign --verify --deep --strict`,
+  or the Linux AppImage into `~/.local/share/volo-ai` with a `volo-ai` command
+  and desktop entry; `install.ps1` runs the Windows installer silently. Releases
+  publish `latest.json` with each target's URL and SHA-256 plus both scripts.
+  See the [architecture overview](architecture/overview.md).
 - [x] Desktop local REST API — Settings starts and stops an opt-in API bound to
   `127.0.0.1:8765`; it reuses the MCP tools and app data and stops with the
   desktop sidecar. See the [API reference](../desktop-local-api.md) for routes
   and the no-token trust boundary.
 - [x] Desktop NVIDIA runtime and diagnostics — Linux x64 uses CPU PyTorch by
-  default and can install a version-matched NVIDIA sidecar from Settings;
-  failed GPU checks fall back to CPU. Logs is available during first-run setup
-  before providers are ready and exports bounded, sanitized diagnostics only
-  when requested, including failed-request context and an incomplete
-  frontend-only report if the sidecar cannot respond. See [Desktop runtime and
+  default; when the sidecar reports the platform supported, Settings shows an
+  NVIDIA section where the user explicitly installs, updates, or removes a
+  version-matched NVIDIA sidecar; failed GPU checks fall back to CPU. Logs is
+  available during first-run setup before providers are ready and exports
+  bounded, sanitized diagnostics only when requested, including failed-request
+  context and an incomplete frontend-only report if the sidecar cannot
+  respond. The `status` response also reports a best-effort `hardware` block —
+  OS, architecture, RAM, CPU threads, GPU, and free disk — that degrades per
+  field to null. See
+  [Desktop runtime and
   diagnostics](workflows/desktop-runtime-diagnostics.md).
 
 ## Sources
@@ -119,12 +145,14 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
 - `src/tts_mcp/cli.py`
 - `src/tts_mcp/server.py`
 - `src/tts_mcp/api.py`
+- `src/tts_mcp/hardware.py`
 - `tests/test_server.py`
 - `tests/test_api.py`
 - `tests/test_engine.py`
 - `tests/test_desktop.py`
 - `tests/test_desktop_runtime.py`
 - `tests/test_desktop_diagnostics.py`
+- `tests/test_hardware.py`
 - `tests/test_package_cuda_runtime.py`
 - `apps/desktop/src/App.tsx`
 - `apps/desktop/src/lib/update-check.ts`

@@ -16,6 +16,23 @@ macOS Intel hiện không nằm trong danh sách nền tảng phát hành chính
 Linux dùng CPU mặc định; máy có GPU NVIDIA tương thích có thể tải runtime tùy
 chọn trong **Settings**.
 
+Cài nhanh bằng curl. macOS (Apple Silicon) và Linux (x86_64):
+
+```sh
+curl -fsSL https://github.com/az-forge/volo-ai/releases/latest/download/install.sh | sh
+```
+
+Windows (x86_64), trong PowerShell:
+
+```powershell
+irm https://github.com/az-forge/volo-ai/releases/latest/download/install.ps1 | iex
+```
+
+Script tải bản phát hành mới nhất, kiểm tra SHA-256 (và chữ ký ứng dụng trên
+macOS) rồi cài mà không hiện cảnh báo Gatekeeper: `Volo AI.app` trong
+`~/Applications` trên macOS, AppImage cùng lệnh `volo-ai` và mục ứng dụng trên
+Linux, và bộ cài theo người dùng trên Windows. Chạy lại cùng lệnh để cập nhật.
+
 ## Bắt đầu sử dụng
 
 1. Tải và cài ứng dụng từ trang web ở trên.

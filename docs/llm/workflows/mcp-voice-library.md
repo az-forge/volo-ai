@@ -241,7 +241,9 @@ Evidence: `src/tts_mcp/engine.py`, `src/tts_mcp/desktop.py`, `src/tts_mcp/deskto
    `TTS_MCP_DATA_DIR` when shared profile access is wanted. The desktop sidecar
    already uses that directory.
 2. Call `status` to inspect OmniVoice and VieNeu readiness. VieNeu's valid local
-   manifest supplies `preset_voices` and `default_voice`. On a fresh setup,
+   manifest supplies `preset_voices` and `default_voice`, and `backend` reports
+   the audio.cpp backend the provider will use (`metal` on a Metal-capable
+   macOS CLI, otherwise `cpu`). On a fresh setup,
    call `prepare_model(provider="vieneu")`, then call `status` again to read the
    downloaded catalog. `prepare_model` is the MCP operation that downloads
    model assets.

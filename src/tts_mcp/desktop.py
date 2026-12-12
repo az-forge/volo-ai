@@ -9,6 +9,7 @@ import os
 import queue
 import re
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, TextIO
 
 from tts_mcp.convert import save_audio
-from tts_mcp import desktop_diagnostics, desktop_runtime
+from tts_mcp import desktop_diagnostics, desktop_runtime, hardware
 
 if TYPE_CHECKING:
     from tts_mcp.api import ApiServer
@@ -35,7 +36,7 @@ from tts_mcp.engine import (
     validate_language,
 )
 from tts_mcp.desktop_vieneu import VieNeuProvider
-from tts_mcp.transcribe import TranscriptionError, transcribe_video
+from tts_mcp.transcribe import TranscriptionError, inspect_video, transcribe_video
 
 OUTPUT_DIR = DATA_DIR / "outputs"
 AUDIO_HISTORY_PAGE_SIZE = 20
@@ -72,6 +73,50 @@ def _stop_local_api_server() -> None:
     with _api_server_lock:
         if _api_server is server:
             _api_server = None
+
+
+MODEL_DOWNLOAD_UNAVAILABLE_MESSAGE = (
+    "Could not reach Hugging Face to download the model files. Check your internet "
+    "connection, proxy or firewall, then try again."
+)
+# Prefix match: huggingface_hub 2.x ships forked clients named httpx2 and httpcore2.
+_NETWORK_ERROR_MODULES = ("httpx", "httpcore", "requests", "urllib3", "huggingface_hub")
+_NETWORK_ERROR_NAMES = {
+    "ConnectError",
+    "ConnectTimeout",
+    "ConnectionError",
+    "HfHubHTTPError",
+    "LocalEntryNotFoundError",
+    "MaxRetryError",
+    "NetworkError",
+    "OfflineModeIsEnabled",
+    "ProxyError",
+    "ReadTimeout",
+    "RemoteProtocolError",
+    "SSLError",
+    "TimeoutException",
+    "TransportError",
+}
+
+
+class ModelDownloadUnavailable(Exception):
+    """Model files could not be fetched because the download host was unreachable."""
+
+
+def _is_network_error(exc: BaseException) -> bool:
+    """Return True when an exception (or anything it wraps) is a network failure."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, (ConnectionError, TimeoutError, socket.gaierror)):
+            return True
+        for cls in type(current).__mro__:
+            module = cls.__module__.split(".", 1)[0]
+            if module.startswith(_NETWORK_ERROR_MODULES) and cls.__name__ in _NETWORK_ERROR_NAMES:
+                return True
+        current = current.__cause__ or current.__context__
+    return False
 
 
 def _ok(request_id: str, result: Any) -> dict[str, Any]:
@@ -285,7 +330,7 @@ def _synthesize(
     if not 0.25 <= speed <= 4.0:
         raise ValueError("Speed must be between 0.25 and 4.0")
 
-    steps = request.get("steps", 32)
+    steps = request.get("steps", 16)
     if isinstance(steps, bool) or not isinstance(steps, int) or steps <= 0:
         raise ValueError("Steps must be a positive integer")
     duration_value = request.get("duration")
@@ -864,6 +909,7 @@ def dispatch_request(
                         "peak_rss_bytes": _process_peak_rss(),
                         "gpu_memory_bytes": engine.gpu_memory_bytes(),
                     },
+                    "hardware": hardware.snapshot(DATA_DIR),
                     "providers": {
                         "omnivoice": {
                             "backend": status["device"],
@@ -874,7 +920,7 @@ def dispatch_request(
                             if omnivoice_available
                             else "OmniVoice package is unavailable in this environment",
                         },
-                        "vieneu": {**vieneu_status, "backend": "cpu"},
+                        "vieneu": vieneu_status,
                     },
                 },
             )
@@ -933,14 +979,21 @@ def dispatch_request(
                 if provider_id == "omnivoice"
                 else (vieneu_provider or VieNeuProvider(DATA_DIR)).ensure_model
             )
-            result = prepare(
-                on_progress=(
-                    (lambda progress: emit_preparation_progress(progress, provider_id))
-                    if emit
-                    else None
-                ),
-                should_cancel=should_cancel,
-            )
+            try:
+                result = prepare(
+                    on_progress=(
+                        (lambda progress: emit_preparation_progress(progress, provider_id))
+                        if emit
+                        else None
+                    ),
+                    should_cancel=should_cancel,
+                )
+            except DownloadCancelled:
+                raise
+            except Exception as exc:
+                if _is_network_error(exc):
+                    raise ModelDownloadUnavailable(MODEL_DOWNLOAD_UNAVAILABLE_MESSAGE) from exc
+                raise
             return _ok(request_id, {"model_ready": bool(result["ready"])})
         if operation == "synthesize":
             provider_id = _provider_id(request)
@@ -1057,6 +1110,13 @@ def dispatch_request(
             return _ok(request_id, _local_api_server().stop())
         if operation == "api_status":
             return _ok(request_id, _local_api_server().state())
+        if operation == "inspect_video":
+            if "url" not in request:
+                raise KeyError("url")
+            return _ok(
+                request_id,
+                inspect_video(request.get("url"), should_cancel=should_cancel),
+            )
         if operation == "transcribe_video":
             if "url" not in request:
                 raise KeyError("url")
@@ -1069,6 +1129,8 @@ def dispatch_request(
                     _resolve_ffmpeg(),
                     emit=emit,
                     should_cancel=should_cancel,
+                    source=request.get("source", "whisper"),
+                    subtitle_key=request.get("subtitle_key"),
                 ),
             )
         if operation == "cancel":
@@ -1081,6 +1143,9 @@ def dispatch_request(
     except TranscriptionError as exc:
         record_failure(exc.code, exc)
         return _error(request_id, exc.code, str(exc))
+    except ModelDownloadUnavailable as exc:
+        record_failure("download_unavailable", exc)
+        return _error(request_id, "download_unavailable", str(exc))
     except DownloadCancelled as exc:
         record_failure("cancelled", exc)
         return _error(request_id, "cancelled", str(exc))
@@ -1175,6 +1240,7 @@ def run_protocol(
             "import_seed_voices",
             "seed_vieneu_voices",
             "install_nvidia_runtime",
+            "inspect_video",
             "transcribe_video",
             "synthesize",
         }:

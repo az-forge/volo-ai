@@ -161,18 +161,21 @@ jobs:
         if: matrix.os == 'macos'
         shell: bash
         run: |
+          # GGML_METAL_EMBED_LIBRARY keeps the Metal shaders inside the binary,
+          # so no external shader file or Xcode Metal toolchain is needed.
           cmake_args=(
             -DCMAKE_BUILD_TYPE=Release
             -DENGINE_ENABLE_CUDA=OFF
             -DENGINE_ENABLE_VULKAN=OFF
-            -DENGINE_ENABLE_METAL=OFF
+            -DENGINE_ENABLE_METAL=ON
+            -DGGML_METAL_EMBED_LIBRARY=ON
             -DENGINE_ENABLE_OPENMP=OFF
             -DGGML_OPENMP=OFF
             -DAUDIOCPP_MODEL_SET=custom
             -DAUDIOCPP_MODELS=vieneu_v3_turbo
           )
-          cmake -S audio.cpp -B audio.cpp/build/macos-cpu-release "${cmake_args[@]}"
-          cmake --build audio.cpp/build/macos-cpu-release \
+          cmake -S audio.cpp -B audio.cpp/build/macos-metal-release "${cmake_args[@]}"
+          cmake --build audio.cpp/build/macos-metal-release \
             --parallel "$(sysctl -n hw.logicalcpu)" \
             --target audiocpp_cli
 
@@ -243,7 +246,15 @@ jobs:
         if: matrix.os != 'windows'
         shell: bash
         run: |
-          audiocpp_cli="$(find audio.cpp/build -type f -name audiocpp_cli -print -quit)"
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            audiocpp_cli="audio.cpp/build/macos-metal-release/bin/audiocpp_cli"
+            if [[ ! -f "$audiocpp_cli" ]]; then
+              echo "audio.cpp did not produce $audiocpp_cli" >&2
+              exit 1
+            fi
+          else
+            audiocpp_cli="$(find audio.cpp/build -type f -name audiocpp_cli -print -quit)"
+          fi
           if [[ -z "$audiocpp_cli" ]]; then
             echo "audio.cpp did not produce audiocpp_cli" >&2
             exit 1
@@ -256,7 +267,7 @@ jobs:
       - name: Smoke-test the packaged sidecar on macOS and Linux
         if: matrix.os != 'windows'
         shell: bash
-        run: python scripts/smoke_sidecar.py apps/desktop/src-tauri/sidecar/tts-sidecar
+        run: python scripts/smoke_sidecar.py apps/desktop/src-tauri/sidecar/tts-sidecar --synthesize
 
       - name: Package the desktop sidecar on Windows
         if: matrix.os == 'windows'
@@ -280,7 +291,7 @@ jobs:
       - name: Smoke-test the packaged sidecar on Windows
         if: matrix.os == 'windows'
         shell: pwsh
-        run: python scripts/smoke_sidecar.py apps/desktop/src-tauri/sidecar/tts-sidecar
+        run: python scripts/smoke_sidecar.py apps/desktop/src-tauri/sidecar/tts-sidecar --synthesize
 
       - name: Build Tauri desktop bundles
         run: npm --prefix apps/desktop run tauri build
@@ -346,6 +357,20 @@ jobs:
               print(f"Staged {package} as {destination}")
           PY
 
+      - name: Package the macOS app archive
+        if: matrix.os == 'macos'
+        shell: bash
+        run: |
+          archive="release-assets/volo-ai_${RELEASE_TAG}_macos_arm64.app.tar.gz"
+          COPYFILE_DISABLE=1 tar --no-mac-metadata -czf "$archive" \
+            -C apps/desktop/src-tauri/target/release/bundle/macos "Volo AI.app"
+          size=$(stat -f%z "$archive")
+          if [[ "$size" -le 0 || "$size" -ge 2147483648 ]]; then
+            echo "Invalid macOS app archive size: $size bytes" >&2
+            exit 1
+          fi
+          echo "Staged $archive ($size bytes)"
+
       - name: Upload ${{ matrix.os }} ${{ matrix.arch }} bundles
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -376,6 +401,15 @@ jobs:
           pattern: release-*
           path: release-assets
           merge-multiple: true
+
+      - name: Generate installer manifest and stage install scripts
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python scripts/release_manifest.py release-assets \
+            --version "${RELEASE_TAG#v}" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
+          cp distribution/install.sh distribution/install.ps1 release-assets/
 
       - name: Verify installers and CUDA runtime assets
         env:

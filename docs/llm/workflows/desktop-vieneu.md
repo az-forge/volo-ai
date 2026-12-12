@@ -2,27 +2,65 @@
 
 ## Requirements
 
-### DVP-dual-model-readiness
+### DVP-default-provider
 
-The desktop UI SHALL keep the synthesis workspace unavailable until both
-providers are ready and prepare every provider with missing model assets
-concurrently after one explicit setup action.
+The desktop UI SHALL store a provider choice on the first sidecar status when none is stored — OmniVoice when its `model_ready` flag is true, VieNeu otherwise — and keep a stored choice through later provider readiness and backend refreshes.
 
-#### Scenario: prepare both providers on first run
+#### Scenario: new install
 
-- GIVEN either or both providers are not ready
-- WHEN the user starts model preparation from the first-run screen
-- THEN the app starts preparation for each provider with missing model assets
-  concurrently and keeps the synthesis workspace unavailable until both
-  providers report model, runtime, and preprocessing readiness
+- GIVEN no provider choice is stored and the first status reports OmniVoice `model_ready` false
+- WHEN the first sidecar status arrives
+- THEN VieNeu is stored and selected, and a later OmniVoice download or readiness change does not change the selection
 
-#### Scenario: reuse ready model assets
+#### Scenario: OmniVoice model already ready
 
-- GIVEN a provider's complete model assets are already available in app data
-- WHEN the user starts model preparation from the first-run screen
-- THEN the app skips preparation for that provider and reuses its saved assets
+- GIVEN no provider choice is stored and the first status reports OmniVoice `model_ready` true, regardless of its other readiness flags
+- WHEN the first sidecar status arrives
+- THEN OmniVoice is stored and stays the selected provider
 
-Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/lib/sidecar.ts`, `src/tts_mcp/desktop.py`, `src/tts_mcp/engine.py`, `src/tts_mcp/desktop_vieneu.py`, `tests/test_desktop.py`
+#### Scenario: stored choice
+
+- GIVEN a provider choice is stored
+- WHEN the app starts or later status refreshes change provider readiness or backends
+- THEN that choice is kept
+
+Evidence: `apps/desktop/src/App.tsx`
+
+### DVP-omnivoice-fit
+
+The desktop setup screen SHALL show OmniVoice's download size with a fit label combining the sidecar hardware snapshot with the reported OmniVoice compute backend — recommended only on Apple Silicon with at least 16 GB RAM while OmniVoice reports `mps`, or on an NVIDIA GPU with at least 8 GB VRAM while OmniVoice reports `cuda` or `cuda:N` — not recommended on other probed hardware or backends, and absent when the probe failed, without blocking OmniVoice on any hardware.
+
+#### Scenario: strong machine on the matching backend
+
+- GIVEN the hardware snapshot reports Apple Silicon with 16 GB or more RAM and OmniVoice reports the `mps` backend
+- WHEN the setup screen lists OmniVoice
+- THEN it shows the download size and a recommended label
+
+#### Scenario: NVIDIA on a CUDA backend
+
+- GIVEN the hardware snapshot reports an NVIDIA GPU with 8 GB or more VRAM and OmniVoice reports `cuda` or `cuda:N`
+- WHEN the setup screen lists OmniVoice
+- THEN it shows the download size and a recommended label
+
+#### Scenario: strong hardware on a non-matching backend
+
+- GIVEN the hardware snapshot reports a strong condition but OmniVoice reports another backend — Apple Silicon on `metal` or `cpu`, NVIDIA on `mps` or `metal`, or an absent or unrecognized backend
+- WHEN the setup screen lists OmniVoice
+- THEN it shows the download size and a not-recommended label, and the download button still works
+
+#### Scenario: other probed hardware
+
+- GIVEN the hardware snapshot succeeded and reports neither strong condition
+- WHEN the setup screen lists OmniVoice
+- THEN it shows the download size and a not-recommended label, and the download button still works
+
+#### Scenario: probe failed
+
+- GIVEN the hardware snapshot reports `probe_ok` false or is absent
+- WHEN the setup screen lists OmniVoice
+- THEN it shows the download size and no fit label
+
+Evidence: `apps/desktop/src/lib/app-helpers.ts`, `apps/desktop/tests/app-helpers.test.ts`, `apps/desktop/src/components/views/SetupView.tsx`, `apps/desktop/src/lib/sidecar.ts`
 
 ### DVP-profile-availability
 
@@ -50,6 +88,36 @@ only after the user explicitly starts preparation.
 
 Evidence: `apps/desktop/src/App.tsx`, `tests/test_desktop_vieneu.py`
 
+### DVP-provider-readiness-gate
+
+The desktop UI SHALL keep the synthesis workspace unavailable until the selected provider is ready and prepare only the providers the user explicitly asks to download.
+
+#### Scenario: open the workspace with only the selected provider ready
+
+- GIVEN VieNeu is selected and ready and OmniVoice is not ready
+- WHEN the user opens the synthesis workspace
+- THEN the workspace is available and no OmniVoice download starts
+
+#### Scenario: selected provider not ready
+
+- GIVEN the selected provider is not ready
+- WHEN the user opens the synthesis workspace
+- THEN the setup screen marks that provider as needed, lists the other provider as optional, and offers a separate download action for each
+
+#### Scenario: reuse ready model assets
+
+- GIVEN a provider's complete model assets are already available in app data
+- WHEN the user starts model preparation for that provider
+- THEN the app skips downloading and reuses its saved assets
+
+#### Scenario: a provider that is not ready cannot be selected
+
+- GIVEN a provider is not ready
+- WHEN the user opens the workspace provider toggle or the Settings provider list
+- THEN that provider cannot be selected and the reason is shown
+
+Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/components/views/SetupView.tsx`, `apps/desktop/src/components/views/WorkspaceView.tsx`, `apps/desktop/src/components/views/SettingsView.tsx`
+
 ### DVP-provider-selection
 
 The desktop sidecar SHALL accept only `omnivoice` or `vieneu` for
@@ -69,9 +137,11 @@ Evidence: `src/tts_mcp/desktop.py`, `tests/test_desktop.py`
 The desktop sidecar SHALL report model readiness separately from runtime and
 preprocessing availability, include VieNeu presets and its default voice from
 a valid local manifest, and report each provider's compute backend —
-OmniVoice's detected device and VieNeu's CPU-only backend — plus best-effort
-engine resource usage (peak process RSS, plus GPU memory only while a model
-is loaded) without triggering a model load.
+OmniVoice's detected device and the backend VieNeu selects for its current
+CLI (`metal` when a macOS `audiocpp_cli` advertises it, `cpu` otherwise and
+after a successful CPU fallback) — plus best-effort engine resource usage
+(peak process RSS, plus GPU memory only while a model is loaded) without
+triggering a model load.
 
 #### Scenario: inspect provider status
 
@@ -84,8 +154,9 @@ is loaded) without triggering a model load.
 
 - GIVEN the sidecar is running
 - WHEN the UI requests `status`
-- THEN the response reports the OmniVoice backend, the VieNeu `cpu` backend,
-  and the engine's peak RSS, with GPU memory null until a model is loaded
+- THEN the response reports the OmniVoice backend, the VieNeu backend selected
+  for its current CLI, and the engine's peak RSS, with GPU memory null until a
+  model is loaded
 
 Evidence: `src/tts_mcp/desktop.py`, `src/tts_mcp/engine.py`, `src/tts_mcp/desktop_vieneu.py`, `tests/test_desktop.py`, `tests/test_desktop_vieneu.py`, `tests/test_engine.py`
 
@@ -99,7 +170,7 @@ OmniVoice only.
 
 - GIVEN the user opens the desktop workspace
 - WHEN the provider selector is displayed
-- THEN it offers OmniVoice and VieNeu with OmniVoice selected by default
+- THEN it offers OmniVoice and VieNeu with VieNeu selected by default on a new install
 
 #### Scenario: generate through the standalone CLI
 
@@ -161,6 +232,47 @@ execution through the provider locks, abort a waiting-for-lock synthesis on
 - THEN the render continues to completion and answers normally
 
 Evidence: `src/tts_mcp/desktop.py`, `src/tts_mcp/engine.py`, `src/tts_mcp/desktop_vieneu.py`, `tests/test_desktop.py`
+
+### DVP-vieneu-backend
+
+VieNeu SHALL select its `audiocpp_cli` backend per platform: the official
+macOS builds bundle a CLI compiled with CPU and Metal (embedded Metal
+library), macOS synthesis prefers `metal` when the CLI's `backends:` line
+lists it and retries `cpu` once when the Metal render fails or leaves a
+missing or invalid WAV, and every other platform and non-Metal CLI stays on
+`cpu` without Metal probing.
+
+#### Scenario: macOS package builds a Metal-capable CLI
+
+- GIVEN the macOS local build or release job runs
+- WHEN it compiles the pinned audio.cpp v0.9.0 CLI
+- THEN it sets `ENGINE_ENABLE_METAL=ON` and `GGML_METAL_EMBED_LIBRARY=ON` so
+  the binary reports `backends: cpu,metal` and needs no external shader file
+  or Xcode Metal toolchain
+
+#### Scenario: Metal-capable CLI renders on Metal
+
+- GIVEN a macOS `audiocpp_cli` reports `backends: cpu,metal`
+- WHEN VieNeu synthesizes speech
+- THEN the native render runs once with `--backend metal` and `status` reports
+  the VieNeu backend as `metal`
+
+#### Scenario: Metal render fails
+
+- GIVEN a Metal-preferred CLI whose Metal render fails or leaves a missing or
+  invalid output WAV
+- WHEN VieNeu synthesizes speech
+- THEN it retries once with `--backend cpu`, discards the stale partial WAV,
+  and reports `cpu` while that binary is unchanged
+
+#### Scenario: CPU-only CLI or non-macOS platform
+
+- GIVEN a CLI without `metal` in its `backends:` line or a non-macOS platform
+- WHEN VieNeu synthesizes speech
+- THEN it runs once with `--backend cpu` and never probes Metal on Linux or
+  Windows
+
+Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `scripts/build_local_common.sh`, `.github/workflows/release.yml`, `tests/test_desktop_vieneu.py`, `tests/test_desktop.py`, `tests/test_build_local_scripts.py`
 
 ### DVP-vieneu-generation-config
 
@@ -247,26 +359,30 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
 ## Flow
 
 1. The UI asks the sidecar for `status`, displays both providers, and persists
-   the selected provider as `volo-ai.provider`. The default selection is
-   OmniVoice. The synthesis workspace remains unavailable until both providers
-   report model, runtime, and preprocessing readiness. Status also reports each
-   provider's compute backend — OmniVoice's detected device and VieNeu's
-   CPU-only backend — plus best-effort engine peak RSS and GPU memory once a
-   model is loaded, without triggering a model load. On Windows the packaged
+   the selected provider as `volo-ai.provider`. A new install selects VieNeu;
+   an install with no stored choice selects OmniVoice when its model is already
+   ready. The synthesis workspace is available when the selected provider
+   reports model, runtime, and preprocessing readiness; Transcribe is available
+   when OmniVoice is ready. Status also reports each
+   provider's compute backend — OmniVoice's detected device and the backend
+   VieNeu selects for its current CLI (`metal` on a Metal-capable macOS CLI,
+   `cpu` otherwise and after a successful CPU fallback) — plus best-effort
+   engine peak RSS and GPU memory once a model is loaded, without triggering
+   a model load. On Windows the packaged
    sidecar installs PyPI's CPU-only torch, whose `torch/version.py` stamp
    records no CUDA build, so `status` reports `cpu` from that stamp without
    importing torch; other platforms and uncertain builds fall back to exact
    `_detect_device()` detection. MCP provider behavior
    is documented in the [MCP voice library](mcp-voice-library.md).
-2. The user starts one preparation action from the first-run screen. The UI
-   sends concurrent `prepare_model` requests only for providers with incomplete
-   model assets and shows progress separately for each provider. The sidecar
-   allows one active preparation per provider, so OmniVoice and VieNeu can
-   download together while duplicate downloads for one provider are rejected.
-   Existing complete assets are reused. VieNeu downloads its pinned GGUF,
-   manifest, listed preset assets, and CAM++ speaker encoder; progress and
-   cancellation use the JSONL stream. Settings can still prepare one provider
-   on demand.
+2. The setup screen lists the needed provider first and marks the other as
+   optional. Each provider has its own download action, size, progress, and
+   error; the UI sends `prepare_model` only for the provider the user asks to
+   download. The sidecar allows one active preparation per provider, so
+   OmniVoice and VieNeu can download together when the user starts both while
+   duplicate downloads for one provider are rejected. Existing complete assets
+   are reused. VieNeu downloads its pinned GGUF, manifest, listed preset assets,
+   and CAM++ speaker encoder; progress and cancellation use the JSONL stream.
+   Settings can still prepare one provider on demand.
 3. For synthesis, the sidecar validates the requested provider and voice mode.
    Direct presets and seeded VieNeu profiles use their manifest ID. When
    OmniVoice is selected, a seeded profile uses its stored reference WAV and
@@ -281,8 +397,11 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
    synthesis that is still waiting for its provider lock and answers
    `cancelled`; a render that already holds the lock completes uninterrupted.
    The provider phonemizes text and invokes `audiocpp_cli` with its `tts` task.
-   It requires a readable 48 kHz WAV, then writes WAV or MP3 through
-   `save_audio` and returns `{audio_path, format}`.
+   On macOS it prefers `--backend metal` when the CLI's `--version` `backends:`
+   line lists Metal, and retries once with `--backend cpu` when the Metal
+   render fails or leaves a missing or invalid WAV; other platforms and
+   CPU-only CLIs run once on `cpu`. It requires a readable 48 kHz WAV, then
+   writes WAV or MP3 through `save_audio` and returns `{audio_path, format}`.
 5. With VieNeu selected, the workspace exposes separate sampler controls for
    temperature, top-k, top-p, repetition penalty and window, sampling mode, and
    an optional seed. Its defaults are `0.8`, `25`, `0.95`, `1.2`, `64`, and
@@ -314,24 +433,31 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
 
 - VieNeu preparation downloads the pinned repository assets declared by
   `src/tts_mcp/desktop_vieneu.py`.
-- First-run preparation uses the existing app-data model directories and can
-  download missing OmniVoice and VieNeu assets at the same time. Complete
-  provider assets are skipped by each provider's readiness check.
+- Per-provider preparation uses the existing app-data model directories and can
+  download OmniVoice and VieNeu assets at the same time when the user starts
+  both. Complete provider assets are skipped by each provider's readiness check.
 - Reference files are normalized by FFmpeg to mono, 48 kHz PCM WAV in a
   temporary directory. The temporary file is removed after the CLI call.
-- Each VieNeu synthesis starts the bundled or configured CPU `audiocpp_cli`.
+- Each VieNeu synthesis starts the bundled or configured `audiocpp_cli`,
+  preferring its Metal backend on macOS with one CPU retry.
   The desktop release stages the native binary beside the Python sidecar. The
   frozen sidecar restores pre-launch library-path environment values at
   startup so spawned helpers such as FFmpeg and `audiocpp_cli` resolve their
   own libraries instead of the bundled ones.
-- Windows x64 package smoke verifies the bundled CLI: the staged sidecar
-  folder and the installed Tauri resource folder must contain
-  `audiocpp-cli-x86_64-pc-windows-msvc.exe` — the exact filename the frozen
-  resolver probes — and the binary must answer `--help`.
-- VieNeu status caches its expensive probes — the `audiocpp_cli --help` run
-  and the preset/model asset reads — keyed by the probed files' paths,
-  modification times, and sizes, so repeated `status` requests stay cheap and
-  invalidate automatically when a probed file changes.
+- Each release build-matrix target smoke-verifies its staged sidecar folder
+  with `scripts/smoke_sidecar.py --synthesize`: the bundled FFmpeg and exactly
+  one `audiocpp-cli-<target>` binary must pass their launch checks, and the
+  sidecar must answer an invalid-JSON probe, complete `prepare_model` and a
+  ready `status`, and run a real VieNeu `synthesize` that writes a complete
+  readable PCM WAV inside an isolated data directory. Local build scripts and
+  routine CI run the same gate without `--synthesize` (launch checks plus a
+  status probe only).
+- VieNeu status caches its expensive probes — the `audiocpp_cli --help` run,
+  the macOS `--version` `backends:` line parse, and the preset/model asset
+  reads — keyed by the probed files' paths, modification times, and sizes, so
+  repeated `status` requests stay cheap and invalidate automatically when a
+  probed file changes. A successful CPU retry also rewrites the cached backend
+  to `cpu` until the CLI binary changes.
 - Model download progress events are throttled to roughly ten per second,
   except first and terminal updates, while cancellation is still checked on
   every progress tick.
@@ -369,10 +495,10 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
 - An invalid manifest exposes no preset list. Invalid or incomplete assets
   remain not-ready and can be retried; cancellation leaves valid partial files
   available for retry.
-- First-run setup stays visible until both providers report ready. A download
-  error is shown for its provider and can be retried; a second active download
-  for the same provider returns `busy` while downloads for the other provider
-  remain independent.
+- The setup screen stays visible while the selected provider (or OmniVoice for
+  Transcribe) is not ready. A download error is shown for its provider and can
+  be retried; a second active download for the same provider returns `busy`
+  while downloads for the other provider remain independent.
 - Missing audio.cpp runtime or VieNeu preprocessing is reported in status. A
   missing CLI output or unreadable/non-48 kHz WAV fails synthesis, and an
   incomplete final output is removed.
@@ -399,15 +525,22 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
   cancellation and retry, runtime reporting, preset and Clone synthesis,
   reference normalization, VieNeu sampler validation and request-option
   mapping, output cleanup, and 48 kHz WAV/MP3 paths. It also covers the status
-  probe cache invalidation and the throttled download progress.
+  probe cache invalidation, the throttled download progress, and backend
+  selection — Metal on a Metal-capable macOS CLI, CPU on a CPU-only CLI, a
+  failed probe, and non-macOS platforms, plus the Metal-to-CPU retry and its
+  backend reporting.
+- `tests/test_build_local_scripts.py` checks that the macOS audio.cpp build
+  uses the embedded-Metal flag set and that packaging selects the
+  `macos-metal-release` binary over a stale `macos-cpu-release` one.
 - `tests/test_desktop.py` checks that VieNeu configuration routes to the VieNeu
   adapter and is rejected by OmniVoice before engine generation.
 - `tests/test_build_sidecar.py` checks target-named sidecar and audio.cpp
   staging and collection of the optional VieNeu packages.
 - `tests/test_smoke_sidecar.py` checks the package smoke gate: bundled FFmpeg
-  launch, sidecar JSONL replies, and the Windows x64 requirement for
-  `audiocpp-cli-x86_64-pc-windows-msvc.exe` beside the sidecar plus its
-  `--help` launch.
+  and `audiocpp-cli-<target>` launch checks that reject backup or prefix-only
+  names, the JSONL status probe, and the `--synthesize` path — matching reply
+  IDs, typed provider readiness and preset selection, the audio path staying
+  inside the isolated data dir, and complete PCM WAV validation.
 - `tests/test_cli.py` covers terminal command behavior and VieNeu preset
   profile labels.
 - `tests/test_engine.py` covers the OmniVoice device hint behind `status`: a
@@ -427,6 +560,7 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
 - `src/tts_mcp/engine.py`
 - `src/tts_mcp/convert.py`
 - `scripts/smoke_sidecar.py`
+- `scripts/build_local_common.sh`
 - `tests/test_desktop.py`
 - `tests/test_desktop_vieneu.py`
 - `tests/test_smoke_sidecar.py`
@@ -438,6 +572,12 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
 - `scripts/build_sidecar.py`
 - `pyproject.toml`
 - `tests/test_build_sidecar.py`
+- `tests/test_build_local_scripts.py`
 - `tests/test_cli.py`
 - `tests/test_engine.py`
 - `.github/workflows/release.yml`
+- `apps/desktop/src/lib/app-helpers.ts`
+- `apps/desktop/tests/app-helpers.test.ts`
+- `apps/desktop/src/components/views/SetupView.tsx`
+- `apps/desktop/src/components/views/WorkspaceView.tsx`
+- `apps/desktop/src/components/views/SettingsView.tsx`

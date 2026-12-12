@@ -1,5 +1,10 @@
 # Volo AI / tts-mcp
 
+
+## Coding
+
+You are responsible for managing the final outcomes of tasks. Use the Devin CLI—specifically the `swe-2-max` model with full permissions—to execute these tasks. Your role is to oversee the results; if any issues arise, instruct the `swe-2-max` model to fix them until the task is complete. Stick closely to the plan, and if you are unsure about anything or wish to propose an approach, ask for clarification. Since the `swe-2-max` model is free to use, leverage it for as much work as possible to conserve your own quota.
+
 ## Purpose
 
 This repository contains the local OmniVoice TTS engine exposed through a
@@ -25,7 +30,7 @@ terminal CLI, an MCP server, and a Volo AI Tauri desktop app.
 
 ## VieNeu dependency
 
-Desktop and MCP VieNeu support requires `vieneu>=3.8.3,<4` from the
+Desktop and MCP VieNeu support requires `vieneu==3.8.7` from the
 `desktop-vieneu` extra; VieNeu 2.x does not provide the v3 Turbo engine used by
 this project. Install the extra into the exact Python environment running the
 desktop/MCP process or building the sidecar with
@@ -39,6 +44,7 @@ bundled sidecar after changing its Python dependencies.
 python -m unittest discover -s tests -v
 python -m compileall -q src tests
 npm --prefix apps/desktop run build
+node --experimental-strip-types --test apps/desktop/tests/app-helpers.test.ts
 cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
 

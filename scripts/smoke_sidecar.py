@@ -4,20 +4,19 @@ from __future__ import annotations
 
 import json
 import os
-import platform
 import queue
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import wave
 from pathlib import Path
 
 TOTAL_TIMEOUT = 120.0
+SYNTHESIZE_TIMEOUT = 600.0
 EXIT_TIMEOUT = 20.0
 _EOF = object()
-_WINDOWS_X64_MACHINES = {"amd64", "x86_64"}
-_WINDOWS_X64_AUDIOCPP = "audiocpp-cli-x86_64-pc-windows-msvc.exe"
 
 
 def _read_reply(
@@ -35,8 +34,10 @@ def _read_reply(
             reply = json.loads(line)
         except (json.JSONDecodeError, TypeError):
             continue
-        if isinstance(reply, dict) and (
-            request_id is None or str(reply.get("id")) == request_id
+        if (
+            isinstance(reply, dict)
+            and "event" not in reply
+            and (request_id is None or str(reply.get("id")) == request_id)
         ):
             return reply
     return None
@@ -74,20 +75,34 @@ def _check_bundled_ffmpeg(sidecar_dir: Path) -> int:
     return 0
 
 
-def _audiocpp_cli_name() -> str | None:
-    """Return the audio.cpp filename the frozen resolver expects on this host."""
-    if os.name == "nt" and platform.machine().lower() in _WINDOWS_X64_MACHINES:
-        return _WINDOWS_X64_AUDIOCPP
-    return None
+_AUDIOCPP_CLI_NAMES = frozenset(
+    {
+        "audiocpp-cli-aarch64-apple-darwin",
+        "audiocpp-cli-x86_64-apple-darwin",
+        "audiocpp-cli-x86_64-pc-windows-msvc.exe",
+        "audiocpp-cli-x86_64-unknown-linux-gnu",
+    }
+)
+
+
+def _find_audiocpp_cli(sidecar_dir: Path) -> Path | None:
+    """Return the bundled audio.cpp CLI beside the sidecar, or None."""
+    candidates = sorted(
+        path
+        for path in sidecar_dir.glob("audiocpp-cli-*")
+        if path.is_file() and path.name in _AUDIOCPP_CLI_NAMES
+    )
+    return candidates[0] if len(candidates) == 1 else None
 
 
 def _check_bundled_audiocpp(sidecar_dir: Path) -> int:
-    audiocpp_name = _audiocpp_cli_name()
-    if audiocpp_name is None:
-        return 0
-    audiocpp = sidecar_dir / audiocpp_name
-    if not audiocpp.is_file():
-        print(f"smoke_sidecar: bundled audio.cpp CLI not found: {audiocpp}", file=sys.stderr)
+    audiocpp = _find_audiocpp_cli(sidecar_dir)
+    if audiocpp is None:
+        print(
+            "smoke_sidecar: expected exactly one audiocpp-cli-<target> "
+            f"beside the sidecar in {sidecar_dir}",
+            file=sys.stderr,
+        )
         return 1
     try:
         check = subprocess.run(
@@ -110,11 +125,35 @@ def _check_bundled_audiocpp(sidecar_dir: Path) -> int:
     return 0
 
 
+def _validate_wav(path: Path) -> str | None:
+    """Return None when path is a complete readable PCM WAV, else a reason."""
+    try:
+        with wave.open(str(path), "rb") as wav:
+            nframes = wav.getnframes()
+            nchannels = wav.getnchannels()
+            sampwidth = wav.getsampwidth()
+            rate = wav.getframerate()
+            frames = wav.readframes(nframes)
+    except (OSError, EOFError, wave.Error) as exc:
+        return f"WAV is unreadable: {exc}"
+    duration = nframes / rate if rate else 0.0
+    if rate <= 0 or nframes <= 0 or duration <= 0:
+        return f"WAV carries no audio: rate={rate} frames={nframes}"
+    expected = nframes * nchannels * sampwidth
+    if len(frames) != expected:
+        return f"WAV payload truncated: read {len(frames)} of {expected} bytes"
+    return None
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("usage: smoke_sidecar.py <staged sidecar folder>", file=sys.stderr)
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--synthesize"):
+        print(
+            "usage: smoke_sidecar.py <staged sidecar folder> [--synthesize]",
+            file=sys.stderr,
+        )
         return 1
     sidecar_dir = Path(sys.argv[1])
+    synthesize = len(sys.argv) == 3
     name = "tts-sidecar.exe" if os.name == "nt" else "tts-sidecar"
     executable = sidecar_dir / name
     if not executable.is_file():
@@ -125,11 +164,13 @@ def main() -> int:
     if _check_bundled_audiocpp(sidecar_dir) != 0:
         return 1
 
-    deadline = time.perf_counter() + TOTAL_TIMEOUT
+    timeout = SYNTHESIZE_TIMEOUT if synthesize else TOTAL_TIMEOUT
+    deadline = time.perf_counter() + timeout
     with tempfile.TemporaryDirectory(prefix="tts-sidecar-smoke-") as data_dir:
         env = dict(os.environ)
         env["TTS_MCP_DATA_DIR"] = data_dir
         env["TTS_MCP_APP_VERSION"] = "0.0.0"
+        env.pop("TTS_MCP_AUDIOCPP_PATH", None)
         step = time.perf_counter()
         proc = subprocess.Popen(
             [str(executable)],
@@ -153,13 +194,28 @@ def main() -> int:
             proc.stdin.write("not json\n")
             proc.stdin.flush()
             reply = _read_reply(lines, deadline)
+            error = reply.get("error") if isinstance(reply, dict) else None
             if (
                 reply is None
                 or reply.get("ok") is not False
-                or reply.get("error", {}).get("code") != "invalid_json"
+                or not isinstance(error, dict)
+                or error.get("code") != "invalid_json"
             ):
                 return _fail(proc, f"expected an invalid_json error reply, got {reply!r}")
             print(f"invalid_json reply in {time.perf_counter() - step:.3f}s")
+
+            if synthesize:
+                step = time.perf_counter()
+                proc.stdin.write(
+                    '{"id":"2","type":"prepare_model","provider":"vieneu"}\n'
+                )
+                proc.stdin.flush()
+                reply = _read_reply(lines, deadline, request_id="2")
+                if reply is None or reply.get("ok") is not True:
+                    return _fail(
+                        proc, f"expected an ok prepare_model reply, got {reply!r}"
+                    )
+                print(f"prepare_model reply in {time.perf_counter() - step:.3f}s")
 
             step = time.perf_counter()
             proc.stdin.write('{"id":"1","type":"status"}\n')
@@ -168,6 +224,88 @@ def main() -> int:
             if reply is None or reply.get("ok") is not True:
                 return _fail(proc, f"expected an ok status reply, got {reply!r}")
             print(f"status reply in {time.perf_counter() - step:.3f}s")
+
+            if synthesize:
+                result = reply.get("result")
+                providers = result.get("providers") if isinstance(result, dict) else None
+                vieneu = (
+                    providers.get("vieneu") if isinstance(providers, dict) else None
+                )
+                if not isinstance(vieneu, dict):
+                    return _fail(
+                        proc,
+                        f"status reply has no VieNeu provider object: {result!r}",
+                    )
+                if not all(
+                    vieneu.get(key) is True
+                    for key in (
+                        "model_ready",
+                        "runtime_available",
+                        "preprocessing_available",
+                    )
+                ):
+                    return _fail(
+                        proc, f"VieNeu is not ready after prepare_model: {vieneu!r}"
+                    )
+                presets = vieneu.get("preset_voices")
+                if not isinstance(presets, list) or not presets:
+                    return _fail(proc, "VieNeu preset_voices is empty")
+                preset_ids = [
+                    preset.get("id")
+                    for preset in presets
+                    if isinstance(preset, dict)
+                ]
+                preset_ids = [
+                    pid for pid in preset_ids if isinstance(pid, str) and pid
+                ]
+                default_voice = vieneu.get("default_voice")
+                preset_id = (
+                    default_voice
+                    if default_voice in preset_ids
+                    else next(iter(preset_ids), None)
+                )
+                if not preset_id:
+                    return _fail(proc, "VieNeu preset_voices has no usable preset id")
+
+                step = time.perf_counter()
+                synth_request = {
+                    "id": "3",
+                    "type": "synthesize",
+                    "provider": "vieneu",
+                    "voice": "preset",
+                    "preset_id": preset_id,
+                    "text": "Xin ch\u00e0o",
+                    "language": "vi",
+                    "format": "wav",
+                }
+                proc.stdin.write(json.dumps(synth_request, ensure_ascii=False) + "\n")
+                proc.stdin.flush()
+                reply = _read_reply(lines, deadline, request_id="3")
+                if reply is None or reply.get("ok") is not True:
+                    return _fail(
+                        proc, f"expected an ok synthesize reply, got {reply!r}"
+                    )
+                result = reply.get("result")
+                if not isinstance(result, dict) or result.get("format") != "wav":
+                    return _fail(
+                        proc, f"synthesize did not return a wav result: {result!r}"
+                    )
+                audio_path = result.get("audio_path")
+                if not isinstance(audio_path, str) or not audio_path:
+                    return _fail(proc, f"synthesize result has no audio_path: {result!r}")
+                data_root = Path(data_dir).resolve()
+                try:
+                    audio = Path(audio_path).resolve()
+                except (OSError, RuntimeError, ValueError) as exc:
+                    return _fail(proc, f"invalid audio_path {audio_path!r}: {exc}")
+                if not audio.is_relative_to(data_root):
+                    return _fail(
+                        proc, f"audio_path escaped the temp data dir: {audio_path!r}"
+                    )
+                problem = _validate_wav(audio)
+                if problem is not None:
+                    return _fail(proc, f"{problem} ({audio_path})")
+                print(f"synthesize reply in {time.perf_counter() - step:.3f}s")
 
             step = time.perf_counter()
             proc.stdin.close()

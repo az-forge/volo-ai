@@ -25,6 +25,14 @@
 - Long scripts no longer fail after five minutes of rendering; a running render shows its elapsed time and can be cancelled.
 - MCP tools now return the reason a call failed instead of a generic "Error executing tool" message.
 
+### After the v0.2.0 tag
+
+These changes landed on the `release/version-0.2.0` branch after the tag and are not in the published v0.2.0 installers.
+
+- VieNeu v3 Turbo is now the default provider on fresh installs, while saved provider choices and cached model assets are preserved — an existing install with no saved choice still selects OmniVoice only when it is already ready.
+- The optional OmniVoice download stays manual and is recommended only on Apple Silicon with 16 GB or more RAM running MPS, or an NVIDIA GPU with 8 GB or more VRAM running CUDA; downloading it does not switch the provider.
+- Desktop builds pin VieNeu to 3.8.7, and each base desktop release build must verify that its packaged sidecar synthesizes a valid VieNeu WAV; the optional CUDA job is not gated on it.
+
 ## v0.1.1
 
 ### Highlights

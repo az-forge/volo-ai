@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import subprocess
 import tempfile
@@ -103,8 +104,8 @@ def _map_download_error(exc: Exception) -> TranscriptionError:
     )
 
 
-def _validated_video(info: Any) -> dict[str, Any]:
-    """Return title/duration for one public video or raise a stable error."""
+def _video_title(info: Any) -> str:
+    """Return the video title or raise a stable error for unusable metadata."""
     if not isinstance(info, dict):
         raise TranscriptionError("video_unavailable", "The link did not resolve to a public video")
     if "entries" in info or info.get("_type") in {"playlist", "multi_video"}:
@@ -129,6 +130,12 @@ def _validated_video(info: Any) -> dict[str, Any]:
         raise TranscriptionError(
             "video_unavailable", "Live streams cannot be transcribed; use a finished video"
         )
+    return str(info.get("title") or "Untitled video")
+
+
+def _validated_video(info: Any) -> dict[str, Any]:
+    """Return title/duration for one public video or raise a stable error."""
+    title = _video_title(info)
     duration = info.get("duration")
     if (
         isinstance(duration, bool)
@@ -143,7 +150,104 @@ def _validated_video(info: Any) -> dict[str, Any]:
         raise TranscriptionError(
             "duration_limit", "Videos longer than 60 minutes are not supported"
         )
-    return {"title": str(info.get("title") or "Untitled video"), "duration": float(duration)}
+    return {"title": title, "duration": float(duration)}
+
+
+def _metadata_options() -> dict[str, Any]:
+    """Public-only yt-dlp options shared by metadata-only requests."""
+    return {
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "cachedir": False,
+        "socket_timeout": 30,
+    }
+
+
+def _json3_track(formats: Any) -> dict[str, Any] | None:
+    """Return the fetchable json3 format entry for one subtitle track, if any."""
+    if not isinstance(formats, list):
+        return None
+    for entry in formats:
+        if (
+            isinstance(entry, dict)
+            and entry.get("ext") == "json3"
+            and isinstance(entry.get("url"), str)
+            and entry["url"]
+        ):
+            return entry
+    return None
+
+
+def _track_label(entry: dict[str, Any], key: str) -> str:
+    name = entry.get("name")
+    return name if isinstance(name, str) and name.strip() else key
+
+
+def _subtitle_tracks(info: dict[str, Any]) -> list[dict[str, str]]:
+    """List usable subtitle tracks: every manual track and only -orig automatics."""
+    tracks: list[dict[str, str]] = []
+    subtitles = info.get("subtitles")
+    if isinstance(subtitles, dict):
+        for key, formats in subtitles.items():
+            entry = _json3_track(formats)
+            if entry is not None:
+                tracks.append(
+                    {"key": key, "label": _track_label(entry, key), "kind": "manual"}
+                )
+    captions = info.get("automatic_captions")
+    if isinstance(captions, dict):
+        for key, formats in captions.items():
+            if not key.endswith("-orig"):
+                continue
+            entry = _json3_track(formats)
+            if entry is not None:
+                tracks.append({"key": key, "label": _track_label(entry, key), "kind": "auto"})
+    return tracks
+
+
+def _extract_info(ydl: Any, video_url: str, should_cancel: Callable[[], bool] | None) -> Any:
+    _check_cancel(should_cancel)
+    info = ydl.extract_info(video_url, download=False)
+    _check_cancel(should_cancel)
+    return info
+
+
+def inspect_video(url: Any, should_cancel: Callable[[], bool] | None = None) -> dict[str, Any]:
+    """Return title, uploader, duration and usable tracks for one public video."""
+    video_url, platform = validate_video_url(url)
+    import yt_dlp
+
+    try:
+        with yt_dlp.YoutubeDL(_metadata_options()) as ydl:
+            info = _extract_info(ydl, video_url, should_cancel)
+    except (DownloadCancelled, TranscriptionError):
+        raise
+    except Exception as exc:
+        raise _map_download_error(exc) from exc
+
+    title = _video_title(info)
+    duration = info.get("duration")
+    duration_ok = (
+        not isinstance(duration, bool)
+        and isinstance(duration, (int, float))
+        and math.isfinite(duration)
+        and 0 < duration <= MAX_DURATION_SECONDS
+    )
+    uploader = info.get("uploader")
+    return {
+        "platform": platform,
+        "title": title,
+        "uploader": uploader if isinstance(uploader, str) and uploader else None,
+        "duration_seconds": float(duration)
+        if not isinstance(duration, bool)
+        and isinstance(duration, (int, float))
+        and math.isfinite(duration)
+        else None,
+        "duration_ok": duration_ok,
+        "subtitle_tracks": _subtitle_tracks(info),
+    }
 
 
 def _downloaded_file(info: Any, work_dir: Path) -> Path:
@@ -333,11 +437,128 @@ def _transcript_and_srt(result: Any, duration: float) -> tuple[str, str]:
     if not entries:
         raise TranscriptionError("no_speech", "No speech was detected in this video")
     transcript = str(result.get("text") or "").strip() or " ".join(text for _, _, text in entries)
+    return transcript, _srt_from_cues(entries)
+
+
+def _srt_from_cues(entries: list[tuple[float, float, str]]) -> str:
     blocks = [
         f"{index}\n{_format_srt_timestamp(start)} --> {_format_srt_timestamp(end)}\n{text}"
         for index, (start, end, text) in enumerate(entries, start=1)
     ]
-    return transcript, "\n\n".join(blocks) + "\n"
+    return "\n\n".join(blocks) + "\n"
+
+
+def _cue_list(payload: Any, kind: str) -> list[tuple[float, float, str]]:
+    """Build (start, end, text) cues from a YouTube json3 caption document."""
+    events = payload.get("events") if isinstance(payload, dict) else None
+    cues: list[tuple[float, float, str]] = []
+    if isinstance(events, list):
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            start_ms = event.get("tStartMs")
+            if isinstance(start_ms, bool) or not isinstance(start_ms, (int, float)):
+                continue
+            segments = event.get("segs")
+            text = ""
+            if isinstance(segments, list):
+                text = "".join(
+                    segment["utf8"]
+                    for segment in segments
+                    if isinstance(segment, dict) and isinstance(segment.get("utf8"), str)
+                )
+            text = text.replace("\n", " ").strip()
+            if not text:
+                continue
+            duration_ms = event.get("dDurationMs")
+            end_ms = (
+                start_ms + duration_ms
+                if not isinstance(duration_ms, bool)
+                and isinstance(duration_ms, (int, float))
+                else start_ms
+            )
+            cues.append((start_ms / 1000, end_ms / 1000, text))
+    if kind == "auto":
+        cues = [
+            (
+                start,
+                max(start, min(end, cues[index + 1][0])) if index + 1 < len(cues) else end,
+                text,
+            )
+            for index, (start, end, text) in enumerate(cues)
+        ]
+    return cues
+
+
+def _transcribe_subtitles(
+    video_url: str,
+    platform: str,
+    subtitle_key: Any,
+    emit_progress: Callable[..., None],
+    should_cancel: Callable[[], bool] | None,
+) -> dict[str, Any]:
+    """Build transcript and SRT from one listed subtitle track; no model or media."""
+    if not isinstance(subtitle_key, str) or not subtitle_key:
+        raise TranscriptionError("invalid_input", "The subtitles source needs a subtitle_key")
+    import yt_dlp
+
+    emit_progress("metadata")
+    try:
+        with yt_dlp.YoutubeDL(_metadata_options()) as ydl:
+            info = _extract_info(ydl, video_url, should_cancel)
+            meta = _validated_video(info)
+            track = next(
+                (track for track in _subtitle_tracks(info) if track["key"] == subtitle_key),
+                None,
+            )
+            if track is None:
+                raise TranscriptionError(
+                    "invalid_input",
+                    "The chosen subtitle track is not available for this video",
+                )
+            source_tracks = (
+                info.get("subtitles")
+                if track["kind"] == "manual"
+                else info.get("automatic_captions")
+            )
+            entry = _json3_track(source_tracks.get(track["key"]))
+            if entry is None:
+                raise TranscriptionError(
+                    "subtitles_unavailable",
+                    "The chosen subtitle track has no fetchable form; "
+                    "try again later or use Whisper",
+                )
+            _check_cancel(should_cancel)
+            emit_progress("subtitles")
+            try:
+                payload = json.loads(ydl.urlopen(entry["url"]).read())
+            except TranscriptionError:
+                raise
+            except Exception as exc:
+                raise TranscriptionError(
+                    "subtitles_unavailable",
+                    "The video's subtitle track could not be fetched; "
+                    "try again later or use Whisper",
+                ) from exc
+            _check_cancel(should_cancel)
+    except (DownloadCancelled, TranscriptionError):
+        raise
+    except Exception as exc:
+        raise _map_download_error(exc) from exc
+
+    cues = _cue_list(payload, track["kind"])
+    if not cues:
+        raise TranscriptionError(
+            "subtitles_unavailable", "The subtitle track did not provide any cues"
+        )
+    return {
+        "platform": platform,
+        "title": meta["title"],
+        "duration_seconds": meta["duration"],
+        "transcript": " ".join(text for _, _, text in cues),
+        "srt": _srt_from_cues(cues),
+        "source": "subtitles",
+    }
 
 
 def transcribe_video(
@@ -347,9 +568,24 @@ def transcribe_video(
     ffmpeg_path: str | None,
     emit: Callable[[dict[str, Any]], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    source: Any = "whisper",
+    subtitle_key: Any = None,
 ) -> dict[str, Any]:
     """Fetch one public video, transcribe it locally, and return SRT content."""
     video_url, platform = validate_video_url(url)
+
+    def emit_progress(phase: str, **fields: Any) -> None:
+        if emit:
+            emit({"id": request_id, "event": "progress", "phase": phase, **fields})
+
+    if source == "subtitles":
+        return _transcribe_subtitles(
+            video_url, platform, subtitle_key, emit_progress, should_cancel
+        )
+    if source != "whisper":
+        raise TranscriptionError(
+            "invalid_input", "source must be 'whisper' or 'subtitles'"
+        )
     status = engine.model_status()
     if not isinstance(status, dict) or not status.get("ready"):
         raise TranscriptionError(
@@ -357,16 +593,14 @@ def transcribe_video(
             "The local OmniVoice and Whisper models are not ready; finish model setup first",
         )
 
-    def emit_progress(phase: str, **fields: Any) -> None:
-        if emit:
-            emit({"id": request_id, "event": "progress", "phase": phase, **fields})
-
     with tempfile.TemporaryDirectory(prefix="tts-transcribe-") as temp_dir:
         work_dir = Path(temp_dir)
         emit_progress("metadata")
-        source, meta = _fetch_audio(video_url, ffmpeg_path, work_dir, emit_progress, should_cancel)
+        audio_source, meta = _fetch_audio(
+            video_url, ffmpeg_path, work_dir, emit_progress, should_cancel
+        )
         emit_progress("audio")
-        normalized = _normalize_audio(source, ffmpeg_path, work_dir)
+        normalized = _normalize_audio(audio_source, ffmpeg_path, work_dir)
         _check_cancel(should_cancel)
         emit_progress("transcribe")
         try:
@@ -389,4 +623,5 @@ def transcribe_video(
             "duration_seconds": meta["duration"],
             "transcript": transcript,
             "srt": srt,
+            "source": "whisper",
         }

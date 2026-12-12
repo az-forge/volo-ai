@@ -152,6 +152,8 @@ function collectPlatforms(
 
     const platform = match[1].toLowerCase() as PlatformKey;
     const format = match[2].toLowerCase();
+    // The curl installer consumes the app archive; the site lists manual installers only.
+    if (format === ".app.tar.gz") continue;
     if (
       !ASSET_FORMATS.has(format) ||
       !isSafeGithubUrl(url, `/${GITHUB_REPOSITORY}/releases/download/${tag}/${name}`)

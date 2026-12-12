@@ -112,6 +112,17 @@ export type StatusResult = {
     peak_rss_bytes: number | null;
     gpu_memory_bytes: number | null;
   };
+  hardware?: HardwareStatus;
+};
+
+export type HardwareStatus = {
+  os: string | null;
+  arch: string | null;
+  ram_gb: number | null;
+  cpu_threads: number | null;
+  gpu: { vendor: string; name: string | null; vram_gb: number | null } | null;
+  disk_free_gb: number | null;
+  probe_ok: boolean;
 };
 
 export type NvidiaRuntimeStatus = {
@@ -150,12 +161,30 @@ export type AudioHistoryItem = {
   metadata_available: boolean;
 };
 
+export type TranscribeSource = "whisper" | "subtitles";
+
+export type SubtitleTrack = {
+  key: string;
+  label: string;
+  kind: "manual" | "auto";
+};
+
+export type InspectVideoResult = {
+  platform: "youtube" | "facebook";
+  title: string;
+  uploader: string | null;
+  duration_seconds: number | null;
+  duration_ok: boolean;
+  subtitle_tracks: SubtitleTrack[];
+};
+
 export type TranscribeVideoResult = {
   platform: "youtube" | "facebook";
   title: string;
   duration_seconds: number;
   transcript: string;
   srt: string;
+  source: TranscribeSource;
 };
 
 export type AudioHistoryPage = {
@@ -226,7 +255,10 @@ export class SidecarClient {
   private logs: RequestLog[] = [];
   private outputBuffer = "";
   private diagnosticsHydrated = false;
-  private preparationProgress = new Map<string, Pick<DiagnosticEvent, "provider" | "stage" | "asset">>();
+  private preparationProgress = new Map<
+    string,
+    Pick<DiagnosticEvent, "provider" | "stage" | "asset">
+  >();
   private stderrDedupeUntil = 0;
   private stderrSuppressed = 0;
 
@@ -245,16 +277,10 @@ export class SidecarClient {
   private handleStopped(command: Command<string>, reason: SidecarError): void {
     if (this.command !== command) return;
     const stoppedAt = Date.now();
-    recordFrontendDiagnostic(
-      "sidecar_exit",
-      reason.code,
-      undefined,
-      reason.message,
-      {
-        error_type: reason.constructor.name,
-        traceback: reason.stack,
-      },
-    );
+    recordFrontendDiagnostic("sidecar_exit", reason.code, undefined, reason.message, {
+      error_type: reason.constructor.name,
+      traceback: reason.stack,
+    });
     this.addLog({
       id: `sidecar-exit-${stoppedAt}-${this.nextId++}`,
       operation: "sidecar_exit",
@@ -498,9 +524,10 @@ export class SidecarClient {
   async request<T>(payload: Omit<Request, "id">): Promise<T> {
     const id = String(this.nextId++);
     const startedAt = Date.now();
-    const provider = payload.provider === "omnivoice" || payload.provider === "vieneu"
-      ? payload.provider
-      : undefined;
+    const provider =
+      payload.provider === "omnivoice" || payload.provider === "vieneu"
+        ? payload.provider
+        : undefined;
     const isPreparation = payload.type === "prepare_model";
     const isSeed = payload.type === "seed_vieneu_voices";
     const isRuntimeInstall = payload.type === "install_nvidia_runtime";
@@ -573,8 +600,7 @@ export class SidecarClient {
       if (isSeed && this.activeSeedId === id) this.activeSeedId = null;
       if (isRuntimeInstall && this.activeRuntimeInstallId === id)
         this.activeRuntimeInstallId = null;
-      if (isTranscription && this.activeTranscriptionId === id)
-        this.activeTranscriptionId = null;
+      if (isTranscription && this.activeTranscriptionId === id) this.activeTranscriptionId = null;
       this.activeSynthesisIds.delete(id);
       this.preparationProgress.delete(id);
     }

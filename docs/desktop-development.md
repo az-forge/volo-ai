@@ -30,13 +30,14 @@ The desktop sidecar is launched by Tauri. The development launcher can use the
 repository sidecar wrapper, but release packaging must use the PyInstaller
 onedir folder produced below.
 
-The first-run screen requires both OmniVoice and VieNeu-TTS to be ready before
-the synthesis workspace opens. One explicit preparation action starts all
-missing model downloads concurrently and reuses complete assets already in
-app data. The Model tab can be reopened to inspect and install either provider;
-its detailed model fields describe OmniVoice. VieNeu presets come from the
-pinned local manifest, and the workspace also offers saved Clone profiles and
-one-off reference files.
+The first-run screen gates the synthesis workspace on the selected provider:
+the needed provider is listed first and the other marked optional, each with
+its own download action, progress, and error. Downloads start only for the
+provider the user asks for and can run concurrently when the user starts
+both; complete assets already in app data are reused. The Model tab can be
+reopened to inspect and install either provider; its detailed model fields
+describe OmniVoice. VieNeu presets come from the pinned local manifest, and
+the workspace also offers saved Clone profiles and one-off reference files.
 
 The React UI uses `i18next` and `react-i18next` for its English/Vietnamese
 interface locale. Tailwind CSS v4 is loaded from `src/styles.css` through the
@@ -81,23 +82,26 @@ python scripts/build_sidecar.py \
 ```
 
 The script first verifies that the environment satisfies the declared
-`[mp3,desktop-vieneu]` extras (for example `vieneu>=3.8.3,<4`) and aborts
+`[mp3,desktop-vieneu]` extras (for example `vieneu==3.8.7`) and aborts
 before packaging when it does not.
 
-Check out audio.cpp at `v0.9.0` and build its CPU backend on the matching host.
-For macOS (Apple Silicon or Intel), run from that checkout:
+Check out audio.cpp at `v0.9.0` and build its CLI on the matching host. The
+macOS build keeps the CPU backend and adds Metal with the shader library
+embedded in the binary, so it needs no external shader file or Xcode Metal
+toolchain. For macOS (Apple Silicon or Intel), run from that checkout:
 
 ```sh
-cmake -S . -B build/macos-cpu-release \
+cmake -S . -B build/macos-metal-release \
   -DCMAKE_BUILD_TYPE=Release \
   -DENGINE_ENABLE_CUDA=OFF \
   -DENGINE_ENABLE_VULKAN=OFF \
-  -DENGINE_ENABLE_METAL=OFF \
+  -DENGINE_ENABLE_METAL=ON \
+  -DGGML_METAL_EMBED_LIBRARY=ON \
   -DENGINE_ENABLE_OPENMP=OFF \
   -DGGML_OPENMP=OFF \
   -DAUDIOCPP_MODEL_SET=custom \
   -DAUDIOCPP_MODELS=vieneu_v3_turbo
-cmake --build build/macos-cpu-release \
+cmake --build build/macos-metal-release \
   --parallel "$(sysctl -n hw.logicalcpu)" \
   --target audiocpp_cli
 ```
@@ -159,17 +163,23 @@ release target because the OmniVoice/PyTorch runtime dependencies cannot be
 installed by the Intel build job. Each published bundle is named
 `volo-ai_<tag>_<os>_<arch>.<bundle-extension>`. The workflow stages all three
 target artifact sets on a draft release and publishes it only after every build
-and upload succeeds. The published description comes from `release.md` in the
-tagged commit. Linux installers use CPU-only PyTorch. A separate Linux x64 job
-builds the optional CUDA sidecar in PyInstaller onedir mode, creates a PAX tar
-archive, and splits it into checksummed release assets with a version-matched
-manifest. The app downloads and extracts that archive into app data only after
-the user installs NVIDIA support from Settings. The website lists only
-installer assets. A failed run can resume an existing draft; rerunning a tag
-with an already published release leaves that release unchanged.
+and upload succeeds. Each release also publishes `latest.json` (version plus
+per-target URL and SHA-256), `install.sh`, `install.ps1`, and a macOS
+`.app.tar.gz`; the curl installers read `latest.json` and install into
+user-level directories without Gatekeeper prompts. The published description
+comes from `release.md` in the tagged commit. Linux installers use CPU-only
+PyTorch. A separate Linux x64 job builds the optional CUDA sidecar in
+PyInstaller onedir mode, creates a PAX tar archive, and splits it into
+checksummed release assets with a version-matched manifest. The app downloads
+and extracts that archive into app data only after the user installs NVIDIA
+support from Settings. The website lists only installer assets. A failed run
+can resume an existing draft; rerunning a tag with an already published
+release leaves that release unchanged.
 
 Release checklist before publishing:
 
+- Run the curl installers on macOS and Linux, and `install.ps1` on Windows, and
+  confirm they install and update without prompts.
 - Launch a CI-built installer on Windows and on Linux (AppImage), and a
   quarantined macOS download, and confirm the engine comes online on each.
 - If a Windows build cannot spawn the sidecar from the shared scope path, add
@@ -184,26 +194,27 @@ requires an app restart to activate or remove the runtime. GPU health failures
 fall back to CPU and appear in local diagnostics. Logs keeps a bounded local
 history and exports a redacted JSON report only after the user chooses Export;
 it excludes request text, generated audio, and voice content. Packages are
-unsigned and not notarized, so macOS Gatekeeper may warn about or block the app,
-including with an “app is damaged” message on Apple Silicon. Keep using the
-manual host build commands below for local packaging.
+ad-hoc signed but not notarized, so macOS Gatekeeper may warn about or block a
+quarantined download. Keep using the manual host build commands below for local
+packaging.
 
 ```sh
 npm --prefix apps/desktop run build
 npm --prefix apps/desktop run tauri build
 ```
 
-The first-run screen downloads incomplete OmniVoice and VieNeu assets only
-after the user starts setup, and runs those downloads concurrently. Later runs
-reuse complete assets from the platform app-data directory. Keep model weights
-out of the installer.
+The first-run screen downloads each provider's incomplete assets only after
+the user starts that provider's download; the two providers can download
+concurrently when the user starts both. Later runs reuse complete assets from
+the platform app-data directory. Keep model weights out of the installer.
 
 ## Local release builds
 
 `scripts/build_local_<os>_<arch>.sh` runs the full official build pipeline on
-the matching native host: it stages the pinned audio.cpp v0.9.0 CPU CLI and a
-real FFmpeg into the PyInstaller sidecar, smoke-tests the staged folder, and
-runs `npm --prefix apps/desktop run tauri build`. Each official bundle must be
+the matching native host: it stages the pinned audio.cpp v0.9.0 CLI
+(CPU + embedded Metal on macOS, CPU on Linux and Windows) and a real FFmpeg
+into the PyInstaller sidecar, smoke-tests the staged folder, and runs
+`npm --prefix apps/desktop run tauri build`. Each official bundle must be
 produced on its own OS — PyInstaller is not a cross-compiler — so the scripts
 reject a non-matching host before any network or build side effects. Intel
 macOS is not a supported desktop target.
@@ -265,9 +276,12 @@ on Windows, `.AppImage`/`.deb`/`.rpm` on Linux).
 3. Clone `audio.cpp` `v0.9.0` into the git-ignored `build/audio.cpp` if absent;
    an existing checkout must be exactly `v0.9.0` and clean or the script
    stops. It never deletes or resets a checkout.
-4. Build `audiocpp_cli` with the same pinned CPU commands as the release
-   workflow: the CMake flag set on macOS, `scripts/build_linux.sh` on Linux,
-   and `scripts/build_windows.ps1` through PowerShell on Windows.
+4. Build `audiocpp_cli` with the same pinned commands as the release
+   workflow: the Metal-plus-CPU CMake flag set on macOS,
+   `scripts/build_linux.sh` on Linux, and `scripts/build_windows.ps1`
+   through PowerShell on Windows. The packaging step always selects the
+   `build/macos-metal-release` binary even when a stale CPU-only build
+   remains under `build/macos-cpu-release`.
 5. Stage the sidecar plus audio.cpp CLI and FFmpeg through
    `scripts/build_sidecar.py` with the exact native target triple, then run
    `scripts/smoke_sidecar.py` on the staged resources.

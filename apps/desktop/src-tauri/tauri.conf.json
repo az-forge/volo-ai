@@ -37,6 +37,9 @@
       "resources/seed-voices": "resources/seed-voices",
       "sidecar/tts-sidecar": "sidecar"
     },
+    "macOS": {
+      "signingIdentity": "-"
+    },
     "linux": {
       "appimage": {
         "bundleMediaFramework": true

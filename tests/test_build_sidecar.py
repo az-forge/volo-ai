@@ -4,34 +4,69 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from packaging.requirements import Requirement
+
 from scripts import build_sidecar
 
 
 class SidecarBuildTests(unittest.TestCase):
-    def test_preflight_flags_vieneu_outside_declared_specifier(self):
-        with (
-            patch.object(
-                build_sidecar.importlib.metadata,
-                "requires",
-                return_value=['vieneu<4,>=3.8.3 ; extra == "desktop-vieneu"'],
-            ),
-            patch.object(
-                build_sidecar.importlib.metadata, "version", return_value="2.5.0"
-            ) as version,
-        ):
-            problems = build_sidecar._check_build_environment()
-            self.assertEqual(version.call_args.args[0], "vieneu")
-            self.assertEqual(len(problems), 1)
-            self.assertIn("vieneu", problems[0])
-            self.assertIn("2.5.0", problems[0])
+    def test_preflight_enforces_declared_vieneu_pin_with_real_metadata(self):
+        entries = build_sidecar.importlib.metadata.requires("tts-mcp") or []
+        vieneu_entries = [
+            entry for entry in entries if Requirement(entry).name == "vieneu"
+        ]
+        self.assertEqual(
+            len(vieneu_entries), 1, "tts-mcp metadata has no vieneu requirement"
+        )
+        requirement = Requirement(vieneu_entries[0])
+        self.assertIsNotNone(requirement.marker)
+        self.assertTrue(requirement.marker.evaluate({"extra": "desktop-vieneu"}))
+
+        def missing_vieneu(name):
+            raise build_sidecar.importlib.metadata.PackageNotFoundError(name)
+
+        for installed_version in ("3.8.3", "3.8.6", "2.5.0"):
+            with self.subTest(installed_version=installed_version):
+                with (
+                    patch.object(
+                        build_sidecar.importlib.metadata,
+                        "requires",
+                        return_value=vieneu_entries,
+                    ),
+                    patch.object(
+                        build_sidecar.importlib.metadata,
+                        "version",
+                        return_value=installed_version,
+                    ),
+                ):
+                    problems = build_sidecar._check_build_environment()
+                self.assertEqual(len(problems), 1)
+                self.assertIn("vieneu", problems[0])
+                self.assertIn(installed_version, problems[0])
 
         with (
             patch.object(
                 build_sidecar.importlib.metadata,
                 "requires",
-                return_value=['vieneu<4,>=3.8.3 ; extra == "desktop-vieneu"'],
+                return_value=vieneu_entries,
             ),
-            patch.object(build_sidecar.importlib.metadata, "version", return_value="3.8.3"),
+            patch.object(
+                build_sidecar.importlib.metadata, "version", side_effect=missing_vieneu
+            ),
+        ):
+            self.assertEqual(
+                build_sidecar._check_build_environment(), ["vieneu is not installed"]
+            )
+
+        with (
+            patch.object(
+                build_sidecar.importlib.metadata,
+                "requires",
+                return_value=vieneu_entries,
+            ),
+            patch.object(
+                build_sidecar.importlib.metadata, "version", return_value="3.8.7"
+            ),
         ):
             self.assertEqual(build_sidecar._check_build_environment(), [])
 
