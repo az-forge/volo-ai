@@ -727,7 +727,11 @@ function App() {
           setModelPreparationErrors((current) => ({
             ...current,
             [target]:
-              reason instanceof Error ? reason.message : translator.t("errors.modelSetupFailed"),
+              reason instanceof SidecarError && reason.code === "download_unavailable"
+                ? translator.t("errors.modelDownloadUnavailable")
+                : reason instanceof Error
+                  ? reason.message
+                  : translator.t("errors.modelSetupFailed"),
           }));
         } finally {
           setPreparingProviders((current) => current.filter((item) => item !== target));

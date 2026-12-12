@@ -22,6 +22,7 @@ const resources = {
         preparingModels: "Preparing both models...",
         omnivoiceCore: "OmniVoice multilingual core",
         waitingEngine: "Waiting for the local engine",
+        modelNotDownloaded: "Model files are not downloaded yet.",
         offlineReady: "EN / VI · OFFLINE READY",
         currentAsset: "CURRENT ASSET",
         setupDownloads: "WHAT IS DOWNLOADED",
@@ -444,6 +445,8 @@ const resources = {
         omnivoiceProfileRequired:
           "Prepare OmniVoice before creating or importing a saved voice profile.",
         modelSetupFailed: "Model setup failed",
+        modelDownloadUnavailable:
+          "Volo AI could not reach Hugging Face to download the model. Check your internet connection, proxy or firewall, then try again.",
         synthesisFailed: "Synthesis failed",
         designProfileInstructionRequired: "Add a voice description before saving the profile.",
         invalidAdvancedValue: "Enter valid advanced values before generating.",
@@ -601,6 +604,7 @@ const resources = {
         preparingModels: "Đang chuẩn bị cả hai model...",
         omnivoiceCore: "Lõi OmniVoice đa ngôn ngữ",
         waitingEngine: "Đang chờ local engine",
+        modelNotDownloaded: "Chưa tải file model.",
         offlineReady: "EN / VI · OFFLINE SẴN SÀNG",
         currentAsset: "TÀI NGUYÊN ĐANG TẢI",
         setupDownloads: "SẼ TẢI VỀ",
@@ -1020,6 +1024,8 @@ const resources = {
         omnivoiceProfileRequired:
           "Hãy chuẩn bị OmniVoice trước khi tạo hoặc nhập hồ sơ giọng đã lưu.",
         modelSetupFailed: "Chuẩn bị model thất bại",
+        modelDownloadUnavailable:
+          "Volo AI không kết nối được Hugging Face để tải model. Hãy kiểm tra kết nối mạng, proxy hoặc tường lửa rồi thử lại.",
         synthesisFailed: "Tổng hợp thất bại",
         designProfileInstructionRequired: "Hãy thêm mô tả giọng trước khi lưu hồ sơ.",
         invalidAdvancedValue: "Hãy nhập giá trị nâng cao hợp lệ trước khi tạo.",
@@ -1196,6 +1202,7 @@ export function createUiCopy(t: TFunction) {
     preparingModels: t("setup.preparingModels"),
     omnivoiceCore: t("setup.omnivoiceCore"),
     waitingEngine: t("setup.waitingEngine"),
+    modelNotDownloaded: t("setup.modelNotDownloaded"),
     offlineReady: t("setup.offlineReady"),
     currentAsset: t("setup.currentAsset"),
     setupDownloads: t("setup.setupDownloads"),
@@ -1574,6 +1581,7 @@ export function createUiCopy(t: TFunction) {
     vieneuDesignUnsupported: t("errors.vieneuDesignUnsupported"),
     omnivoiceProfileRequired: t("errors.omnivoiceProfileRequired"),
     modelSetupFailed: t("errors.modelSetupFailed"),
+    modelDownloadUnavailable: t("errors.modelDownloadUnavailable"),
     synthesisFailed: t("errors.synthesisFailed"),
     designProfileInstructionRequired: t("errors.designProfileInstructionRequired"),
     invalidAdvancedValue: t("errors.invalidAdvancedValue"),
