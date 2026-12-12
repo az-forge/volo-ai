@@ -1,0 +1,139 @@
+.github/workflows/release.yml
+  s_60f2dece36b426::t_e34127c55ec2cc 270
+  s_60f2dece36b426::t_d647fb72eb2279 294
+docs/desktop-development.md
+  s_60f2dece36b426::t_d3c8a9d807a107 206-209
+  s_60f2dece36b426::t_bbe832972d3b5a 85
+  s_60f2dece36b426::t_a2f6d501b457c3 33-40
+scripts/smoke_sidecar.py
+  s_60f2dece36b426::t_6ae60ee98c43b9 78-87,91-93
+  s_60f2dece36b426::t_c0d4ed0e247fe4 229-230,232-245,253-257,259,265,288-289,297-301
+  s_60f2dece36b426::t_c4fdf39e5b87ad 13,17,37-38,40,88-90,94-95,99-105,128-147,149-153,156,167-168,173,207-219,228,231,246-252,258,260-264,266-287,290-296,302-308
+  s_37faf0a6bd9200::t_7178cecfb55671 197,201-202
+  s_60f2dece36b426::t_11ed5cff3988b2 39
+  s_60f2dece36b426::t_4de5ec342d17ce 309
+docs/llm/workflows/desktop-vieneu.md
+  s_60f2dece36b426::t_5aa9efef72cfec 447-454
+  s_60f2dece36b426::t_c67979eb28cc77 580
+  s_60f2dece36b426::t_77828146ce1dfd 31,33,35,39-50,63
+  s_60f2dece36b426::t_e06bd703bd36b6 7,11,13,15,17,24
+  s_60f2dece36b426::t_a98d193e669fd8 540-543
+apps/desktop/src/lib/app-helpers.ts
+  s_60f2dece36b426::t_169dcaf88efea7 98-101,104-109,112-116
+docs/llm/workflows/desktop-runtime-diagnostics.md
+  s_60f2dece36b426::t_0bba83fe749915 193-195
+  s_60f2dece36b426::t_bc15d1d2701b8f 56
+  s_60f2dece36b426::t_82b4db7f2188fe 286
+  s_60f2dece36b426::t_d3417123889d72 39-44,52-55,57-64
+tests/test_desktop_vieneu.py
+  s_60f2dece36b426::t_81553e081e5cc1 164-171
+docs/agent-devkit/changes/2026-11-28-29-vieneu-default-provider/design.md
+  s_f28f29c1bb2cf7::t_2012a587835874 199-200
+  s_f28f29c1bb2cf7::t_fffc93202528b5 36-37
+  s_f28f29c1bb2cf7::t_ef6ad4024e4461 135-137
+  s_f28f29c1bb2cf7::t_f8e5eb6ee9cac8 29-30
+  s_f28f29c1bb2cf7::t_a6d66fb5ec9969 177-181
+  s_f28f29c1bb2cf7::t_12ea641319601a 158-160,162-176,182,186-190,201-207
+  s_f28f29c1bb2cf7::t_721331d03ba1a6 197-198
+  s_f28f29c1bb2cf7::t_fbfe7b4d1b64ec 193-196
+  s_f28f29c1bb2cf7::t_2f252f3fb13260 157,161,208
+  s_f28f29c1bb2cf7::t_4db9cae9f623a5 183-185
+  s_37faf0a6bd9200::t_ad832b8bfc6dad 35,49,156
+  s_f28f29c1bb2cf7::t_a1e081529a2ac3 10-11
+  s_f28f29c1bb2cf7::t_6d96b696d49685 191-192
+  s_f28f29c1bb2cf7::t_bb36c116059a87 50-52
+README.md
+  s_60f2dece36b426::t_be7c592064cf6f 290
+  s_60f2dece36b426::t_5f77ecb46f9618 33-34
+  s_60f2dece36b426::t_ebf95f370c45ea 286-289
+apps/desktop/src/components/views/SettingsView.tsx
+  s_60f2dece36b426::t_ee0c199dbc0a72 492-496
+docs/agent-devkit/changes/2026-11-28-29-vieneu-default-provider/tasks.md
+  s_f28f29c1bb2cf7::t_f6a52ed98c3d3e 24-25,27-29
+  s_37faf0a6bd9200::t_007510b2bffda7 136-143
+  s_f28f29c1bb2cf7::t_754e7f05de7094 57
+  s_f28f29c1bb2cf7::t_a795a08f123a65 22-23,30
+  s_f28f29c1bb2cf7::t_fc516f49acbbce 181
+  s_f28f29c1bb2cf7::t_22f111855d099e 43-48
+  s_f28f29c1bb2cf7::t_81fbff2a94a934 161-162,164-166,169-170
+  s_f28f29c1bb2cf7::t_7b232c6a4d55d8 110,115
+  s_f28f29c1bb2cf7::t_3989e68d8e6fc7 42,49-52,58
+  s_f28f29c1bb2cf7::t_4a46ca14f60076 119,121
+  s_f28f29c1bb2cf7::t_04e209796e8ed2 122
+  s_f28f29c1bb2cf7::t_5ceccffb74b919 54-56
+  s_f28f29c1bb2cf7::t_697079d3b3fbfa 133
+  s_37faf0a6bd9200::t_93222904c074bc 125-126
+  s_37faf0a6bd9200::t_e8fa0896c30e58 41,106,174,182
+  s_f28f29c1bb2cf7::t_7f6880fcb1e315 114
+  s_f28f29c1bb2cf7::t_9e8b3ea563bf64 163,167-168,176,180
+  s_37faf0a6bd9200::t_3ae9d493076eee 116-117
+  s_f28f29c1bb2cf7::t_9d944bbef4205a 124
+  s_f28f29c1bb2cf7::t_0bed4b163dd61a 132
+  s_37faf0a6bd9200::t_0ba6a76bc11782 108-109,135,151-152
+  s_f28f29c1bb2cf7::t_efd591eb03d4ed 107,111-112,118,120,127-129,134,144,146,148,153
+  s_f28f29c1bb2cf7::t_6c2d666908dc08 9-12
+  s_f28f29c1bb2cf7::t_957c83988f6437 26
+  s_f28f29c1bb2cf7::t_35ac03cee70933 145,147,150
+  s_f28f29c1bb2cf7::t_502af91da7df1c 131
+  s_f28f29c1bb2cf7::t_11f489b4e2830a 149
+  s_f28f29c1bb2cf7::t_012900bda267b1 53
+  s_f28f29c1bb2cf7::t_1431498d54f3fe 113
+  s_f28f29c1bb2cf7::t_134dc2daf76adc 130
+  s_f28f29c1bb2cf7::t_3a95bad89a47f1 123
+docs/llm/INDEX.md
+  s_60f2dece36b426::t_35101da454677b 126-127
+  s_60f2dece36b426::t_e466241a129d6c 128-134
+  s_60f2dece36b426::t_a7073248fdcfd6 41-45
+apps/desktop/tests/app-helpers.test.ts
+  s_60f2dece36b426::t_679e22deb56fde 1-63
+pyproject.toml
+  s_60f2dece36b426::t_b0254e67f2d407 21
+tests/test_build_sidecar.py
+  s_60f2dece36b426::t_8a39e18a51037f 14-19,21,25-26,30-40,51,54-55,57-59,65-68
+  s_60f2dece36b426::t_06bc55da1e415b 7-8,13,20,22-24,27-29,41-46
+AGENTS.md
+  s_60f2dece36b426::t_dc26176250d7c3 33
+  s_60f2dece36b426::t_45a17b7057fdb0 47
+apps/desktop/src/components/views/SetupView.tsx
+  s_60f2dece36b426::t_69dc86cebc12ac 107
+tests/test_smoke_sidecar.py
+  s_60f2dece36b426::t_528fe1163ce7b4 45-48,111-117,119,122-123,125,146-154,156-160,184-194,198,200-201,219,247,284-286,289,293-316,319-326,352-357,361-370,372-379,381-391,393-403,405-415,417-430,432,435-439,441,444-451,457-462
+  s_60f2dece36b426::t_02d11351a3b8f9 3,9,49-109,118,124,126,129-134,136-145,161-183,202-217,220,222-229,231-244,248-268,275-283,287-288,290-292,317-318,327-343,345-348,350-351,358-359,433-434,440,442-443,452-456,463-464
+  s_60f2dece36b426::t_c0bc793b352d14 344,349
+  s_60f2dece36b426::t_c1688c5d49e49b 110
+  s_60f2dece36b426::t_194a20e5c49302 360
+  s_60f2dece36b426::t_53a0639bc7c9e1 371,380,392,404,416,431
+  s_60f2dece36b426::t_7d70fab5facf13 465
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "febf9cd391d42ba7fda95c9accdc3365b4869566",
+  "prompts": {},
+  "sessions": {
+    "s_37faf0a6bd9200": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "mirage-wolfberry",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    },
+    "s_60f2dece36b426": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "natural-rodent",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    },
+    "s_f28f29c1bb2cf7": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "rumbling-heath",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    }
+  }
+}
