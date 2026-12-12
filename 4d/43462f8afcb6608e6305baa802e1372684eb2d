@@ -1,0 +1,20 @@
+changelog.md
+  s_60f2dece36b426::t_fb98e338cebaea 30,32-34
+  s_60f2dece36b426::t_1680deb1973338 28-29,31,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4d43462f8afcb6608e6305baa802e1372684eb2d",
+  "prompts": {},
+  "sessions": {
+    "s_60f2dece36b426": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "natural-rodent",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    }
+  }
+}
