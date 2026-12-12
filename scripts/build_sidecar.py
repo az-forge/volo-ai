@@ -252,6 +252,31 @@ def _normalize_macos_names(root: Path) -> None:
                 os.rename(os.path.join(dirpath, name), os.path.join(dirpath, normalized))
 
 
+# Data the desktop sidecar never reads. vieneu ships demo voice samples whose
+# Vietnamese file names (e.g. "Bình (nam miền Bắc).wav") the Windows MSI cannot
+# hold: WiX writes file names in code page 1252 and fails with LGHT0311.
+_UNUSED_BUNDLE_DATA = (Path("_internal") / "vieneu" / "assets" / "samples",)
+
+
+def _prune_unused_data(root: Path) -> None:
+    """Remove bundled package data the sidecar never reads."""
+    for relative in _UNUSED_BUNDLE_DATA:
+        path = root / relative
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+
+
+def _msi_incompatible_names(root: Path) -> list[str]:
+    """Return bundle paths whose names the WiX MSI code page (1252) cannot store."""
+    problems = []
+    for path in sorted(root.rglob("*")):
+        try:
+            path.name.encode("cp1252")
+        except UnicodeEncodeError:
+            problems.append(path.relative_to(root).as_posix())
+    return problems
+
+
 def host_triple() -> str:
     output = subprocess.check_output(["rustc", "-vV"], text=True)
     for line in output.splitlines():
@@ -409,6 +434,15 @@ def main() -> int:
             shutil.copytree(source, target_path, dirs_exist_ok=True)
         else:
             shutil.copy2(source, target_path)
+    _prune_unused_data(destination)
+    if target == WINDOWS_X64_TARGET:
+        problems = _msi_incompatible_names(destination)
+        if problems:
+            raise RuntimeError(
+                "The sidecar bundle has file names the Windows MSI cannot store "
+                "(WiX code page 1252); exclude them in build_sidecar.py: "
+                + ", ".join(problems[:10])
+            )
     executable = destination / f"{args.sidecar_name}{extension}"
     if not executable.is_file() or executable.is_symlink():
         raise RuntimeError(f"PyInstaller onedir output has no regular executable: {executable}")

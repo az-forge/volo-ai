@@ -265,6 +265,69 @@ class SidecarBuildTests(unittest.TestCase):
                 b"audio.cpp",
             )
 
+    def _build_windows_onedir(self, root: Path, internal_files: list[str]) -> None:
+        ffmpeg = root / "ffmpeg"
+        ffmpeg.write_bytes(b"ffmpeg")
+        audiocpp = root / "audiocpp_cli.exe"
+        audiocpp.write_bytes(b"audio.cpp")
+        onedir = root / "build" / "sidecar-dist" / "tts-sidecar" / "tts-sidecar"
+        (onedir / "_internal").mkdir(parents=True)
+        (onedir / "tts-sidecar.exe").write_bytes(b"sidecar")
+        for relative in internal_files:
+            path = onedir / "_internal" / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"data")
+        with (
+            patch.object(build_sidecar, "ROOT", root),
+            patch.object(build_sidecar, "SIDECAR_DIR", root / "sidecar"),
+            patch.object(build_sidecar, "host_triple", return_value="x86_64-pc-windows-msvc"),
+            patch.object(build_sidecar, "_check_build_environment", return_value=[]),
+            patch.object(build_sidecar.subprocess, "run"),
+            patch.object(
+                sys,
+                "argv",
+                [
+                    "build_sidecar.py",
+                    "--ffmpeg",
+                    str(ffmpeg),
+                    "--audiocpp",
+                    str(audiocpp),
+                    "--target",
+                    "x86_64-pc-windows-msvc",
+                ],
+            ),
+        ):
+            build_sidecar.main()
+
+    def test_builder_drops_vieneu_samples_the_msi_cannot_store(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_windows_onedir(
+                root,
+                [
+                    "vieneu/assets/samples/B\u00ecnh (nam mi\u1ec1n B\u1eafc).wav",
+                    "vieneu/assets/voices_v3_turbo.json",
+                ],
+            )
+            staged = root / "sidecar" / "tts-sidecar" / "_internal" / "vieneu" / "assets"
+            self.assertFalse((staged / "samples").exists())
+            self.assertTrue((staged / "voices_v3_turbo.json").is_file())
+
+    def test_builder_rejects_other_names_the_msi_cannot_store(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(RuntimeError, "code page 1252"):
+                self._build_windows_onedir(Path(tmp), ["somepkg/mi\u1ec1n.txt"])
+
+    def test_msi_incompatible_names_allows_cp1252_accents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "caf\u00e9.txt").write_bytes(b"")
+            (root / "d").mkdir()
+            (root / "d" / "\u0110oan.txt").write_bytes(b"")
+            self.assertEqual(
+                build_sidecar._msi_incompatible_names(root), ["d/\u0110oan.txt"]
+            )
+
     def test_builder_rejects_windows_target_on_non_windows_host(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
