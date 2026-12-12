@@ -16,6 +16,7 @@ from pathlib import Path
 TOTAL_TIMEOUT = 120.0
 SYNTHESIZE_TIMEOUT = 600.0
 EXIT_TIMEOUT = 20.0
+TRACEBACK_AFTER = 45
 _EOF = object()
 
 
@@ -43,13 +44,34 @@ def _read_reply(
     return None
 
 
-def _fail(proc: subprocess.Popen, message: str) -> int:
+STDERR_TAIL_LINES = 200
+
+
+def _print_stderr_tail(stderr_log: Path | None) -> None:
+    """Print the end of the sidecar's stderr so a CI failure shows its cause."""
+    if stderr_log is None:
+        return
+    try:
+        text = stderr_log.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    lines = text.splitlines()[-STDERR_TAIL_LINES:]
+    if not lines:
+        print("smoke_sidecar: the sidecar wrote nothing to stderr", file=sys.stderr)
+        return
+    print("smoke_sidecar: sidecar stderr (last lines):", file=sys.stderr)
+    for line in lines:
+        print(f"  {line}", file=sys.stderr)
+
+
+def _fail(proc: subprocess.Popen, message: str, stderr_log: Path | None = None) -> int:
     print(f"smoke_sidecar: {message}", file=sys.stderr)
     proc.kill()
     try:
         proc.wait(timeout=5)
     except subprocess.TimeoutExpired:
         pass
+    _print_stderr_tail(stderr_log)
     return 1
 
 
@@ -171,17 +193,26 @@ def main() -> int:
         env["TTS_MCP_DATA_DIR"] = data_dir
         env["TTS_MCP_APP_VERSION"] = "0.0.0"
         env.pop("TTS_MCP_AUDIOCPP_PATH", None)
+        # Dump every thread's stack to stderr if a request stalls, so a timeout
+        # below shows where the sidecar is stuck instead of only "got None".
+        env["TTS_MCP_TRACEBACK_AFTER"] = str(TRACEBACK_AFTER)
+        stderr_log = Path(data_dir) / "sidecar-stderr.log"
+        stderr_file = stderr_log.open("wb")
         step = time.perf_counter()
         proc = subprocess.Popen(
             [str(executable)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=stderr_file,
             env=env,
             text=True,
             encoding="utf-8",
             bufsize=1,
         )
+
+        def fail(message: str) -> int:
+            stderr_file.flush()
+            return _fail(proc, message, stderr_log)
         lines: queue.Queue[str | object] = queue.Queue()
 
         def read_stdout() -> None:
@@ -201,7 +232,7 @@ def main() -> int:
                 or not isinstance(error, dict)
                 or error.get("code") != "invalid_json"
             ):
-                return _fail(proc, f"expected an invalid_json error reply, got {reply!r}")
+                return fail(f"expected an invalid_json error reply, got {reply!r}")
             print(f"invalid_json reply in {time.perf_counter() - step:.3f}s")
 
             if synthesize:
@@ -212,8 +243,7 @@ def main() -> int:
                 proc.stdin.flush()
                 reply = _read_reply(lines, deadline, request_id="2")
                 if reply is None or reply.get("ok") is not True:
-                    return _fail(
-                        proc, f"expected an ok prepare_model reply, got {reply!r}"
+                    return fail(f"expected an ok prepare_model reply, got {reply!r}"
                     )
                 print(f"prepare_model reply in {time.perf_counter() - step:.3f}s")
 
@@ -222,7 +252,7 @@ def main() -> int:
             proc.stdin.flush()
             reply = _read_reply(lines, deadline, request_id="1")
             if reply is None or reply.get("ok") is not True:
-                return _fail(proc, f"expected an ok status reply, got {reply!r}")
+                return fail(f"expected an ok status reply, got {reply!r}")
             print(f"status reply in {time.perf_counter() - step:.3f}s")
 
             if synthesize:
@@ -232,9 +262,7 @@ def main() -> int:
                     providers.get("vieneu") if isinstance(providers, dict) else None
                 )
                 if not isinstance(vieneu, dict):
-                    return _fail(
-                        proc,
-                        f"status reply has no VieNeu provider object: {result!r}",
+                    return fail(f"status reply has no VieNeu provider object: {result!r}",
                     )
                 if not all(
                     vieneu.get(key) is True
@@ -244,12 +272,11 @@ def main() -> int:
                         "preprocessing_available",
                     )
                 ):
-                    return _fail(
-                        proc, f"VieNeu is not ready after prepare_model: {vieneu!r}"
+                    return fail(f"VieNeu is not ready after prepare_model: {vieneu!r}"
                     )
                 presets = vieneu.get("preset_voices")
                 if not isinstance(presets, list) or not presets:
-                    return _fail(proc, "VieNeu preset_voices is empty")
+                    return fail("VieNeu preset_voices is empty")
                 preset_ids = [
                     preset.get("id")
                     for preset in presets
@@ -265,7 +292,7 @@ def main() -> int:
                     else next(iter(preset_ids), None)
                 )
                 if not preset_id:
-                    return _fail(proc, "VieNeu preset_voices has no usable preset id")
+                    return fail("VieNeu preset_voices has no usable preset id")
 
                 step = time.perf_counter()
                 synth_request = {
@@ -282,29 +309,26 @@ def main() -> int:
                 proc.stdin.flush()
                 reply = _read_reply(lines, deadline, request_id="3")
                 if reply is None or reply.get("ok") is not True:
-                    return _fail(
-                        proc, f"expected an ok synthesize reply, got {reply!r}"
+                    return fail(f"expected an ok synthesize reply, got {reply!r}"
                     )
                 result = reply.get("result")
                 if not isinstance(result, dict) or result.get("format") != "wav":
-                    return _fail(
-                        proc, f"synthesize did not return a wav result: {result!r}"
+                    return fail(f"synthesize did not return a wav result: {result!r}"
                     )
                 audio_path = result.get("audio_path")
                 if not isinstance(audio_path, str) or not audio_path:
-                    return _fail(proc, f"synthesize result has no audio_path: {result!r}")
+                    return fail(f"synthesize result has no audio_path: {result!r}")
                 data_root = Path(data_dir).resolve()
                 try:
                     audio = Path(audio_path).resolve()
                 except (OSError, RuntimeError, ValueError) as exc:
-                    return _fail(proc, f"invalid audio_path {audio_path!r}: {exc}")
+                    return fail(f"invalid audio_path {audio_path!r}: {exc}")
                 if not audio.is_relative_to(data_root):
-                    return _fail(
-                        proc, f"audio_path escaped the temp data dir: {audio_path!r}"
+                    return fail(f"audio_path escaped the temp data dir: {audio_path!r}"
                     )
                 problem = _validate_wav(audio)
                 if problem is not None:
-                    return _fail(proc, f"{problem} ({audio_path})")
+                    return fail(f"{problem} ({audio_path})")
                 print(f"synthesize reply in {time.perf_counter() - step:.3f}s")
 
             step = time.perf_counter()
@@ -314,11 +338,13 @@ def main() -> int:
                     timeout=min(EXIT_TIMEOUT, max(0.0, deadline - time.perf_counter()))
                 )
             except subprocess.TimeoutExpired:
-                return _fail(proc, "sidecar did not exit within 20s of stdin close")
+                return fail("sidecar did not exit within 20s of stdin close")
             print(f"exit in {time.perf_counter() - step:.3f}s")
             return 0
         except (BrokenPipeError, OSError) as exc:
-            return _fail(proc, f"sidecar pipe failed: {exc}")
+            return fail(f"sidecar pipe failed: {exc}")
+        finally:
+            stderr_file.close()
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import faulthandler
 import json
 import importlib.util
 import math
@@ -1324,9 +1325,28 @@ def run_protocol(
         _stop_local_api_server()
 
 
+def _arm_stall_traceback() -> None:
+    """Dump every thread's stack to stderr on a timer when asked to.
+
+    The packaged-sidecar smoke test sets TTS_MCP_TRACEBACK_AFTER so a stalled
+    request shows where it is stuck. Unset (the app's normal case) does nothing.
+    """
+    value = os.environ.get("TTS_MCP_TRACEBACK_AFTER")
+    if not value:
+        return
+    try:
+        seconds = float(value)
+        if not math.isfinite(seconds) or seconds <= 0:
+            return
+        faulthandler.dump_traceback_later(seconds, repeat=True, file=sys.stderr)
+    except (ValueError, OSError, RuntimeError, AttributeError):
+        pass
+
+
 def main() -> None:
     _configure_stdio_utf8()
     _restore_library_path_env()
+    _arm_stall_traceback()
     if sys.argv[1:] == ["--runtime-check"]:
         raise SystemExit(_runtime_check())
     runtime_path, fallback_reason = desktop_runtime.select(
