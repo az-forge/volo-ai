@@ -20,7 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Progress } from "@/components/ui/progress";
 import { SectionLabel } from "@/components/ui/section-label";
 import { ErrorMessage } from "@/components/ui/status-banner";
-import { hardwareFit, providerIsReady } from "@/lib/app-helpers";
+import { hardwareFit, providerIsReady, providerUnavailableText } from "@/lib/app-helpers";
 import type { UiCopy } from "@/lib/i18n";
 import type { HardwareStatus, ProgressEvent, ProviderId, ProviderStatus } from "@/lib/sidecar";
 
@@ -194,7 +194,7 @@ function SetupScreen({
                           {progressEvent?.message ??
                             (isReady
                               ? copy.ready
-                              : (status?.unavailable_reason ??
+                              : (providerUnavailableText(status, copy.modelNotDownloaded) ??
                                 (isInstalling
                                   ? copy.preparingModels
                                   : engineFailed

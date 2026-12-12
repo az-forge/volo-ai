@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { hardwareFit } from "../src/lib/app-helpers.ts";
-import type { HardwareStatus } from "../src/lib/sidecar.ts";
+import { hardwareFit, providerUnavailableText } from "../src/lib/app-helpers.ts";
+import type { HardwareStatus, ProviderStatus } from "../src/lib/sidecar.ts";
 
 function hardware(overrides: Partial<HardwareStatus> = {}): HardwareStatus {
   return {
@@ -60,4 +60,35 @@ test("hardwareFit is strong only for NVIDIA with cuda", () => {
 test("hardwareFit is weak on other probed hardware", () => {
   assert.equal(hardwareFit(hardware(), "mps"), "weak");
   assert.equal(hardwareFit(hardware(), "cuda"), "weak");
+});
+
+function provider(overrides: Partial<ProviderStatus> = {}): ProviderStatus {
+  return {
+    model_ready: false,
+    runtime_available: true,
+    preprocessing_available: true,
+    unavailable_reason:
+      "VieNeu model assets are not ready; run prepare_model(provider='vieneu') first",
+    ...overrides,
+  };
+}
+
+test("providerUnavailableText hides the engine reason when only model files are missing", () => {
+  assert.equal(providerUnavailableText(provider(), "Not downloaded"), "Not downloaded");
+});
+
+test("providerUnavailableText keeps the engine reason when the runtime is broken", () => {
+  const status = provider({
+    runtime_available: false,
+    unavailable_reason: "audio.cpp CLI is missing",
+  });
+  assert.equal(providerUnavailableText(status, "Not downloaded"), "audio.cpp CLI is missing");
+});
+
+test("providerUnavailableText is null for a ready provider or no status", () => {
+  assert.equal(
+    providerUnavailableText(provider({ model_ready: true, unavailable_reason: null }), "x"),
+    null,
+  );
+  assert.equal(providerUnavailableText(undefined, "x"), null);
 });

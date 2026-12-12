@@ -25,6 +25,7 @@ class HardwareSnapshotTests(unittest.TestCase):
     def test_macos_arm64_reports_apple_gpu(self):
         with (
             patch.object(sys, "platform", "darwin"),
+            patch("platform.system", return_value="Darwin"),
             patch("platform.machine", return_value="arm64"),
             patch("os.sysconf", side_effect=_sysconf(8_388_608, 4096)),
         ):

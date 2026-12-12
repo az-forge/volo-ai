@@ -39,7 +39,13 @@ import {
 import { ErrorMessage } from "@/components/ui/status-banner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { backendLabel, buildMcpConfig, formatMegabytes, providerIsReady } from "@/lib/app-helpers";
+import {
+  backendLabel,
+  buildMcpConfig,
+  formatMegabytes,
+  providerIsReady,
+  providerUnavailableText,
+} from "@/lib/app-helpers";
 import type { McpClientId, SettingsTab } from "@/lib/app-types";
 import type { AppLanguage, UiCopy } from "@/lib/i18n";
 import type {
@@ -431,7 +437,8 @@ function SettingsView({
                             <div>
                               <p className="text-sm font-semibold">{label}</p>
                               <p className="mt-1 text-xs leading-5 text-(--muted-foreground)">
-                                {status?.unavailable_reason ?? copy.providerRuntimeReady}
+                                {providerUnavailableText(status, copy.modelNotDownloaded) ??
+                                  copy.providerRuntimeReady}
                               </p>
                             </div>
                             <Badge variant={providerIsReady(status) ? "success" : "destructive"}>

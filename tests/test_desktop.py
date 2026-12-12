@@ -2120,6 +2120,54 @@ class DesktopWorkerTests(unittest.TestCase):
         self.assertIn("errno=2", event["message"])
         self.assertNotIn("broken.bin", json.dumps(report))
 
+    def test_prepare_model_network_failure_returns_download_unavailable(self):
+        proxy_error = type("ProxyError", (Exception,), {"__module__": "httpx"})
+        wrapped = RuntimeError("snapshot failed")
+        wrapped.__cause__ = proxy_error("403 Forbidden")
+        forked_connect_error = type("ConnectError", (Exception,), {"__module__": "httpx2"})
+        failures = {
+            "connection": ConnectionResetError(104, "Connection reset by peer"),
+            "httpx": proxy_error("403 Forbidden"),
+            "httpx2": forked_connect_error("Name or service not known"),
+            "wrapped": wrapped,
+        }
+        for label, failure in failures.items():
+            with self.subTest(label):
+                engine = Mock()
+                engine.ensure_model.side_effect = failure
+
+                response = dispatch_request(
+                    {"id": f"net-{label}", "type": "prepare_model", "provider": "omnivoice"},
+                    engine,
+                )
+
+                self.assertFalse(response["ok"])
+                self.assertEqual(response["error"]["code"], "download_unavailable")
+                self.assertEqual(
+                    response["error"]["message"],
+                    desktop_module.MODEL_DOWNLOAD_UNAVAILABLE_MESSAGE,
+                )
+                report = desktop_module.desktop_diagnostics.report(
+                    desktop_module.DATA_DIR,
+                    app_version="0.1.1",
+                    runtime={},
+                )
+                event = report["events"][-1]
+                self.assertEqual(event["request_id"], f"net-{label}")
+                self.assertEqual(event["code"], "download_unavailable")
+
+    def test_prepare_model_local_os_error_is_not_a_download_failure(self):
+        engine = Mock()
+        engine.ensure_model.side_effect = OSError(28, "No space left on device")
+
+        response = dispatch_request(
+            {"id": "disk-full", "type": "prepare_model", "provider": "omnivoice"},
+            engine,
+        )
+
+        self.assertFalse(response["ok"])
+        self.assertNotEqual(response["error"]["code"], "download_unavailable")
+
     def test_save_and_delete_voice_requests(self):
         engine = Mock()
         engine.save_voice.return_value = "/tmp/demo.pt"

@@ -118,3 +118,19 @@ export function hardwareFit(
   }
   return "weak";
 }
+
+/**
+ * Text for a provider that is not ready. A provider whose runtime works but whose
+ * model files are missing gets the friendly copy instead of the engine's
+ * developer-facing reason, which names an MCP call.
+ */
+export function providerUnavailableText(
+  status: ProviderStatus | undefined,
+  modelNotDownloaded: string,
+): string | null {
+  if (!status) return null;
+  if (status.runtime_available && status.preprocessing_available && !status.model_ready) {
+    return modelNotDownloaded;
+  }
+  return status.unavailable_reason;
+}
