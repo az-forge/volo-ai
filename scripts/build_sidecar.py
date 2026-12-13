@@ -305,27 +305,47 @@ def _prepare_linux_bundle_dependencies(root: Path) -> None:
 
     The Linux AppImage bundler (linuxdeploy) runs ldd on every library in the
     AppDir and refuses the build when a dependency is not found. Some wheels
-    vendor a library without an rpath beside the library it needs (scipy ships
-    an unused libgfortran that way); pointing its rpath at $ORIGIN fixes that.
-    Anything still unresolved fails here, with the full list, instead of deep
-    inside the Tauri build.
+    ship libraries that only load because another library was loaded first:
+    torchaudio's libraries have no rpath to torch/lib, and scipy vendors an
+    unused libgfortran with no rpath beside the libquadmath it needs. For each
+    such dependency that exists in exactly one place in the bundle, the
+    library's rpath gains a $ORIGIN-relative entry to it. Anything still
+    unresolved fails here, with the full list, instead of deep inside the
+    Tauri build.
     """
     elf_files = sorted(path for path in root.rglob("*") if _is_elf(path))
-    unresolved: list[str] = []
+    locations: dict[str, set[Path]] = {}
+    for path in elf_files:
+        locations.setdefault(path.name, set()).add(path.parent)
     for path in elf_files:
         missing = _ldd_missing(path)
         if not missing:
             continue
         needed = set(_patchelf_lines("--print-needed", str(path)))
-        rpath = _patchelf_lines("--print-rpath", str(path))
-        siblings = [name for name in missing if name in needed and (path.parent / name).is_file()]
-        if siblings and not rpath:
+        entries = [
+            entry
+            for line in _patchelf_lines("--print-rpath", str(path))
+            for entry in line.split(":")
+            if entry
+        ]
+        added = False
+        for name in dict.fromkeys(missing):
+            homes = locations.get(name, set())
+            if name not in needed or len(homes) != 1:
+                continue
+            relative = os.path.relpath(next(iter(homes)), path.parent)
+            entry = "$ORIGIN" if relative == "." else f"$ORIGIN/{Path(relative).as_posix()}"
+            if entry not in entries:
+                entries.append(entry)
+                added = True
+        if added:
             path.chmod(path.stat().st_mode | 0o200)
-            subprocess.run(
-                ["patchelf", "--force-rpath", "--set-rpath", "$ORIGIN", str(path)], check=True
-            )
-            missing = _ldd_missing(path)
-        unresolved.extend(f"{path.relative_to(root)} needs {name}" for name in missing)
+            subprocess.run(["patchelf", "--set-rpath", ":".join(entries), str(path)], check=True)
+    unresolved = [
+        f"{path.relative_to(root).as_posix()} needs {name}"
+        for path in elf_files
+        for name in dict.fromkeys(_ldd_missing(path))
+    ]
     if unresolved:
         raise RuntimeError(
             "The Linux sidecar bundle has libraries whose dependencies are not found, "

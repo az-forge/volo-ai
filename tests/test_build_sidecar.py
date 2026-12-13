@@ -361,7 +361,7 @@ class SidecarBuildTests(unittest.TestCase):
             ):
                 build_sidecar._prepare_linux_bundle_dependencies(root)
             run_mock.assert_called_once_with(
-                ["patchelf", "--force-rpath", "--set-rpath", "$ORIGIN", str(gfortran)], check=True
+                ["patchelf", "--set-rpath", "$ORIGIN", str(gfortran)], check=True
             )
 
     def test_linux_bundle_rejects_unresolved_dependencies(self):
