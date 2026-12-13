@@ -209,14 +209,31 @@ jobs:
           if ($entry -and $entry.InstallLocation) {
             $candidates += $entry.InstallLocation.TrimEnd('\')
           }
-          $installDir = $candidates |
-            Where-Object { Test-Path (Join-Path $_ 'Volo AI.exe') } |
-            Select-Object -First 1
-          if (-not $installDir) {
-            throw "Installed Volo AI.exe not found; checked: $($candidates -join ', ')"
+          # Tauri 2 installs the Cargo binary name (volo-ai-desktop.exe) unless
+          # mainBinaryName is set; accept the productName too.
+          $exeNames = @('volo-ai-desktop.exe', 'Volo AI.exe')
+          $installDir = $null
+          $appExe = $null
+          foreach ($candidate in $candidates) {
+            foreach ($name in $exeNames) {
+              if (-not $appExe -and (Test-Path (Join-Path $candidate $name))) {
+                $installDir = $candidate
+                $appExe = Join-Path $candidate $name
+              }
+            }
+          }
+          if (-not $appExe) {
+            foreach ($candidate in ($candidates | Select-Object -Unique)) {
+              if (Test-Path $candidate) {
+                Write-Host "Contents of ${candidate}:"
+                Get-ChildItem -Path $candidate -Name | ForEach-Object { Write-Host "  $_" }
+              }
+            }
+            throw "Installed Volo AI app executable ($($exeNames -join ' or ')) not found; checked: $($candidates -join ', ')"
           }
           "INSTALL_DIR=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          Write-Host "Installed at $installDir"
+          "APP_EXE=$appExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Installed at $installDir ($appExe)"
 
       - name: Smoke-test the installed sidecar resources
         shell: pwsh
@@ -227,7 +244,7 @@ jobs:
       - name: Launch the installed app and verify the sidecar
         shell: pwsh
         run: |
-          $appPath = Join-Path $env:INSTALL_DIR 'Volo AI.exe'
+          $appPath = $env:APP_EXE
           $sidecarPath = Join-Path $env:INSTALL_DIR 'sidecar\tts-sidecar.exe'
           $app = Start-Process -FilePath $appPath -PassThru
           $deadline = (Get-Date).AddSeconds(120)
