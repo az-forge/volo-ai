@@ -342,7 +342,7 @@ class SidecarBuildTests(unittest.TestCase):
             fixed: set[Path] = set()
 
             def ldd_missing(path: Path) -> list[str]:
-                if path == gfortran and path not in fixed:
+                if path == gfortran and path.resolve() not in fixed:
                     return ["libquadmath-828275a7.so.0.0.0"]
                 return []
 
@@ -361,7 +361,7 @@ class SidecarBuildTests(unittest.TestCase):
             ):
                 build_sidecar._prepare_linux_bundle_dependencies(root)
             run_mock.assert_called_once_with(
-                ["patchelf", "--set-rpath", "$ORIGIN", str(gfortran)], check=True
+                ["patchelf", "--set-rpath", "$ORIGIN", str(gfortran.resolve())], check=True
             )
 
     def test_linux_bundle_rejects_unresolved_dependencies(self):

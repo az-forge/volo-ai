@@ -278,7 +278,8 @@ def _prune_unused_data(root: Path) -> None:
 
 
 def _is_elf(path: Path) -> bool:
-    if path.is_symlink() or not path.is_file():
+    """Return True for an ELF file, or a symlink to one."""
+    if not path.is_file():
         return False
     with path.open("rb") as handle:
         return handle.read(4) == b"\x7fELF"
@@ -313,37 +314,42 @@ def _prepare_linux_bundle_dependencies(root: Path) -> None:
     unresolved fails here, with the full list, instead of deep inside the
     Tauri build.
     """
-    elf_files = sorted(path for path in root.rglob("*") if _is_elf(path))
+    # PyInstaller also links some libraries into _internal itself, and the Tauri
+    # bundle may copy such a link as a plain file, so each library must resolve
+    # from every path it is reachable by.
+    elf_paths = sorted(path for path in root.rglob("*") if _is_elf(path))
     locations: dict[str, set[Path]] = {}
-    for path in elf_files:
-        locations.setdefault(path.name, set()).add(path.parent)
-    for path in elf_files:
+    for path in elf_paths:
+        locations.setdefault(path.name, set()).add(path.resolve().parent)
+    new_entries: dict[Path, list[str]] = {}
+    for path in elf_paths:
         missing = _ldd_missing(path)
         if not missing:
             continue
-        needed = set(_patchelf_lines("--print-needed", str(path)))
-        entries = [
-            entry
-            for line in _patchelf_lines("--print-rpath", str(path))
-            for entry in line.split(":")
-            if entry
-        ]
-        added = False
+        real = path.resolve()
+        needed = set(_patchelf_lines("--print-needed", str(real)))
         for name in dict.fromkeys(missing):
             homes = locations.get(name, set())
             if name not in needed or len(homes) != 1:
                 continue
             relative = os.path.relpath(next(iter(homes)), path.parent)
             entry = "$ORIGIN" if relative == "." else f"$ORIGIN/{Path(relative).as_posix()}"
+            entries = new_entries.setdefault(real, [])
             if entry not in entries:
                 entries.append(entry)
-                added = True
-        if added:
-            path.chmod(path.stat().st_mode | 0o200)
-            subprocess.run(["patchelf", "--set-rpath", ":".join(entries), str(path)], check=True)
+    for real, added in new_entries.items():
+        entries = [
+            entry
+            for line in _patchelf_lines("--print-rpath", str(real))
+            for entry in line.split(":")
+            if entry
+        ]
+        entries += [entry for entry in added if entry not in entries]
+        real.chmod(real.stat().st_mode | 0o200)
+        subprocess.run(["patchelf", "--set-rpath", ":".join(entries), str(real)], check=True)
     unresolved = [
         f"{path.relative_to(root).as_posix()} needs {name}"
-        for path in elf_files
+        for path in elf_paths
         for name in dict.fromkeys(_ldd_missing(path))
     ]
     if unresolved:
