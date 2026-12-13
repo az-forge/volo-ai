@@ -4,41 +4,40 @@ on:
     branches: [diag/transcribe-macos]
 permissions:
   contents: read
+  actions: read
 jobs:
   diag:
     runs-on: macos-15
     timeout-minutes: 90
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install like the release job
+      - name: Make a speech clip with say
         run: |
           echo "TTS_MCP_DATA_DIR=$RUNNER_TEMP/data" >> "$GITHUB_ENV"
-          python -m pip install -e '.[mp3]'
-          python -m pip list 2>/dev/null | grep -iE '^(torch|torchaudio|transformers|omnivoice|numpy|soundfile|accelerate|tokenizers) '
-      - name: Make speech clips with say
+          mkdir -p "$RUNNER_TEMP/data"
+          say "Amazon Web Services leaders say the company may rewrite many services from Java to Rust." -o short.aiff
+          afconvert -f WAVE -d LEI16@16000 -c 1 short.aiff short.wav
+          echo "DIAG_REF_AUDIO=$PWD/short.wav" >> "$GITHUB_ENV"
+      - name: Download the fixed macOS build from the dry run
+        uses: actions/download-artifact@v4
+        with:
+          name: release-macos-arm64
+          run-id: 49120220167
+          github-token: ${{ github.token }}
+          path: fixed
+      - name: Fixed sidecar with OmniVoice and Whisper
         run: |
+          ls fixed
+          mkdir app && tar -xzf fixed/*_macos_arm64.app.tar.gz -C app
+          sidecar="app/Volo AI.app/Contents/Resources/sidecar/tts-sidecar"
+          "$sidecar" --import-check && echo "import check ok"
           python - <<'PY'
-          s = ("Amazon Web Services leaders say the company may rewrite many services from Java to Rust "
-               "over the next one or two years, to save memory and improve latency. ")
-          open("short.txt","w").write(s)
-          open("long.txt","w").write(s * 16)
+          import json, os, subprocess, sys
+          d = os.environ["TTS_MCP_DATA_DIR"]
           PY
-          say -f short.txt -o short.aiff && afconvert -f WAVE -d LEI16@16000 -c 1 short.aiff short.wav
-          say -f long.txt -o long.aiff && afconvert -f WAVE -d LEI16@16000 -c 1 long.aiff long.wav
-          afinfo long.wav | grep -i duration
-      - name: Unfrozen engine path (CPU on runner)
-        run: python diag/unfrozen.py short.wav long.wav
-      - name: Released v0.3.0 sidecar
-        if: always()
-        run: |
-          gh release download v0.3.0 -R "$GITHUB_REPOSITORY" -p 'volo-ai_v0.3.0_macos_arm64.app.tar.gz'
-          mkdir app && tar -xzf volo-ai_v0.3.0_macos_arm64.app.tar.gz -C app
-          python diag/frozen.py "app/Volo AI.app/Contents/Resources/sidecar/tts-sidecar" "$TTS_MCP_DATA_DIR" \
-            'https://www.youtube.com/watch?v=jNQXAC9IVRw'
-          tail -c 6000 "$TTS_MCP_DATA_DIR/sidecar-stderr.log" || true
-          tail -c 6000 "$TTS_MCP_DATA_DIR/diagnostics.jsonl" || true
+          printf '{"id":"p","type":"prepare_model","provider":"omnivoice"}\n' > /dev/null
+          python diag/frozen.py "$sidecar" "$TTS_MCP_DATA_DIR" 'https://www.youtube.com/watch?v=jNQXAC9IVRw'
+          tail -c 4000 "$TTS_MCP_DATA_DIR/diagnostics.jsonl" || true
