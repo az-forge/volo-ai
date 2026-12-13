@@ -51,7 +51,7 @@
       "open": "^https://(github\\.com/az-forge/volo-ai(/discussions/categories/ideas|/releases/tag/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)|/releases/download/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)/volo-ai_v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)_(windows_x64\\.exe|macos_arm64\\.dmg|linux_x64\\.appimage))?|ko-fi\\.com/n2q1910)$"
     },
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU1ODM4QTE2Nzk5RkY5MjUKUldRbCtaOTVGb3FENWZSY0R0bUIwdktPMTE0RHdlQUlKYzhWc1RaZzRETmw5T0MzK0RqbnBYN1gK",
       "endpoints": ["https://github.com/az-forge/volo-ai/releases/latest/download/updater.json"],
       "windows": {
         "installMode": "passive"

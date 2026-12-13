@@ -307,9 +307,11 @@ with that tagged `release.md` only after every build and asset upload succeeds.
 The workflow also publishes `latest.json`, `install.sh`, `install.ps1`, and a
 macOS `.app.tar.gz` for the curl installers, plus `updater.json` and a `.sig`
 file beside each installer for the in-app updater. Signing those updates needs
-the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
-repository secrets, and the matching public key in `plugins.updater.pubkey` of
-`apps/desktop/src-tauri/tauri.conf.json`; the release stops early without them.
+the `TAURI_SIGNING_PRIVATE_KEY` repository secret, plus
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` only when the key has a password, and the
+matching public key in `plugins.updater.pubkey` of
+`apps/desktop/src-tauri/tauri.conf.json`. The release stops early when the key
+is missing, its password is wrong, or it does not match the public key.
 Linux installers use CPU-only PyTorch. Users can install the matching optional
 NVIDIA runtime from Settings; it requires internet and a compatible NVIDIA GPU
 and driver. CPU synthesis remains available during download, and a restart

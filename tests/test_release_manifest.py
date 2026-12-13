@@ -4,7 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.release_manifest import TARGETS, UPDATER_PLATFORMS, build_manifest, build_updater_manifest
+from scripts.release_manifest import (
+    TARGETS,
+    UPDATER_PLATFORMS,
+    build_manifest,
+    build_updater_manifest,
+)
 
 
 class ReleaseManifestTests(unittest.TestCase):
