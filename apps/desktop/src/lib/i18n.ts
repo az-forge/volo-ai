@@ -420,27 +420,35 @@ const resources = {
         section: "APP UPDATES",
         title: "App updates",
         description:
-          "Volo AI checks for a newer stable release at startup, at most once a day. When one is out, a notice lets you download its installer. Nothing downloads until you click.",
+          "Volo AI checks for a newer stable release at startup, at most once a day. When one is out, click Update now and Volo AI downloads it, installs it and reopens. Nothing downloads until you click.",
         checkNow: "Check for updates",
         checking: "Checking…",
         current: "Volo AI is up to date.",
         unavailable: "Could not check for updates. Try again.",
         bannerTitle: "Version {{version}} is available.",
         bannerDescription:
-          "Download the installer for this computer. After it finishes, reinstall Volo AI and open it again to use the new version.",
-        bannerReleaseOnly:
-          "Get the latest stable Volo AI release on GitHub, then reinstall Volo AI and open it again to use the new version.",
+          "Click Update now and Volo AI downloads it, installs it and reopens on the new version. Your models, voices and audio stay in place.",
+        installNow: "Update now",
+        downloading: "Downloading Volo AI {{version}}…",
+        downloadingPercent: "Downloading Volo AI {{version}}… {{percent}}%",
+        keepOpen: "Keep Volo AI open until the download finishes.",
+        installing: "Installing Volo AI {{version}}…",
+        reopening: "Volo AI closes and reopens on the new version by itself.",
+        manualOnly:
+          "This copy of Volo AI cannot update itself. Download the new installer and run it over this one.",
+        installFailed:
+          "The update could not install itself. Download the new installer and run it over this one.",
         download: "Download {{version}}",
         downloadAgain: "Download again",
         downloadStartedTitle: "Downloading Volo AI {{version}} in your browser.",
         reinstallWindows:
-          "When it finishes, quit Volo AI, remove the old version in Settings > Apps (leave “Delete the application data” unticked to keep your models and voices), run the installer you downloaded, then open Volo AI again.",
+          "When it finishes, quit Volo AI, run the installer you downloaded, then open Volo AI again.",
         reinstallMacos:
-          "When it finishes, quit Volo AI, open the .dmg file, drag Volo AI into Applications and choose Replace, then open Volo AI again.",
+          "When it finishes, quit Volo AI, open the .dmg file and drag Volo AI into Applications, choosing Replace, then open Volo AI again.",
         reinstallLinux:
-          "When it finishes, quit Volo AI, delete the old AppImage, make the new one executable (chmod +x) and open it. Your models and voices stay in place.",
+          "When it finishes, quit Volo AI, make the new AppImage executable (chmod +x) and open it.",
         reinstallOther:
-          "When it finishes, quit Volo AI, remove the old version, install the one you downloaded, then open Volo AI again.",
+          "When it finishes, quit Volo AI, install the one you downloaded, then open Volo AI again.",
         viewRelease: "View release",
         dismiss: "Dismiss",
       },
@@ -1012,27 +1020,32 @@ const resources = {
         section: "CẬP NHẬT ỨNG DỤNG",
         title: "Cập nhật ứng dụng",
         description:
-          "Volo AI kiểm tra bản phát hành ổn định mới khi khởi động, tối đa mỗi ngày một lần. Khi có bản mới, thông báo sẽ cho bạn tải bộ cài. Ứng dụng chỉ tải khi bạn bấm.",
+          "Volo AI kiểm tra bản phát hành ổn định mới khi khởi động, tối đa mỗi ngày một lần. Khi có bản mới, bấm Cập nhật ngay là Volo AI tự tải, tự cài rồi mở lại. Ứng dụng chỉ tải khi bạn bấm.",
         checkNow: "Kiểm tra cập nhật",
         checking: "Đang kiểm tra…",
         current: "Volo AI đã là bản mới nhất.",
         unavailable: "Không thể kiểm tra cập nhật. Hãy thử lại.",
         bannerTitle: "Đã có phiên bản {{version}}.",
         bannerDescription:
-          "Tải bộ cài cho máy này. Tải xong, hãy cài lại Volo AI rồi mở lại ứng dụng để dùng bản mới.",
-        bannerReleaseOnly:
-          "Tải bản phát hành ổn định mới nhất của Volo AI trên GitHub, rồi cài lại và mở lại ứng dụng để dùng bản mới.",
+          "Bấm Cập nhật ngay, Volo AI sẽ tự tải, tự cài rồi mở lại bằng bản mới. Model, giọng và âm thanh của bạn vẫn giữ nguyên.",
+        installNow: "Cập nhật ngay",
+        downloading: "Đang tải Volo AI {{version}}…",
+        downloadingPercent: "Đang tải Volo AI {{version}}… {{percent}}%",
+        keepOpen: "Hãy để Volo AI mở cho đến khi tải xong.",
+        installing: "Đang cài Volo AI {{version}}…",
+        reopening: "Volo AI sẽ tự đóng và mở lại bằng bản mới.",
+        manualOnly:
+          "Bản Volo AI này không tự cập nhật được. Hãy tải bộ cài mới và cài đè lên bản này.",
+        installFailed: "Không tự cài được bản cập nhật. Hãy tải bộ cài mới và cài đè lên bản này.",
         download: "Tải bản {{version}}",
         downloadAgain: "Tải lại",
         downloadStartedTitle: "Đang tải Volo AI {{version}} trong trình duyệt.",
-        reinstallWindows:
-          "Tải xong, hãy thoát Volo AI, gỡ bản cũ trong Cài đặt > Ứng dụng (đừng tích “Delete the application data” để giữ model và giọng), chạy bộ cài vừa tải rồi mở lại Volo AI.",
+        reinstallWindows: "Tải xong, hãy thoát Volo AI, chạy bộ cài vừa tải rồi mở lại Volo AI.",
         reinstallMacos:
           "Tải xong, hãy thoát Volo AI, mở file .dmg, kéo Volo AI vào Applications và chọn Thay thế, rồi mở lại Volo AI.",
         reinstallLinux:
-          "Tải xong, hãy thoát Volo AI, xoá file AppImage cũ, cấp quyền chạy cho file mới (chmod +x) rồi mở nó. Model và giọng của bạn vẫn được giữ nguyên.",
-        reinstallOther:
-          "Tải xong, hãy thoát Volo AI, gỡ bản cũ, cài bản vừa tải rồi mở lại Volo AI.",
+          "Tải xong, hãy thoát Volo AI, cấp quyền chạy cho file AppImage mới (chmod +x) rồi mở nó.",
+        reinstallOther: "Tải xong, hãy thoát Volo AI, cài bản vừa tải rồi mở lại Volo AI.",
         viewRelease: "Xem bản phát hành",
         dismiss: "Ẩn",
       },
@@ -1593,7 +1606,15 @@ export function createUiCopy(t: TFunction) {
     updateUnavailable: t("update.unavailable"),
     updateBannerTitle: (version: string) => t("update.bannerTitle", { version }),
     updateBannerDescription: t("update.bannerDescription"),
-    updateBannerReleaseOnly: t("update.bannerReleaseOnly"),
+    updateInstallNow: t("update.installNow"),
+    updateDownloading: (version: string) => t("update.downloading", { version }),
+    updateDownloadingPercent: (version: string, percent: number) =>
+      t("update.downloadingPercent", { version, percent }),
+    updateKeepOpen: t("update.keepOpen"),
+    updateInstalling: (version: string) => t("update.installing", { version }),
+    updateReopening: t("update.reopening"),
+    updateManualOnly: t("update.manualOnly"),
+    updateInstallFailed: t("update.installFailed"),
     updateDownload: (version: string) => t("update.download", { version }),
     updateDownloadAgain: t("update.downloadAgain"),
     updateDownloadStartedTitle: (version: string) => t("update.downloadStartedTitle", { version }),

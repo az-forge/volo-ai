@@ -13,7 +13,7 @@
 - VieNeu v3 Turbo is now the default provider on fresh installs, while saved provider choices and cached model assets are preserved — an existing install with no saved choice still selects OmniVoice only when it is already ready.
 - The optional OmniVoice download stays manual and is recommended only on Apple Silicon with 16 GB or more RAM running MPS, or an NVIDIA GPU with 8 GB or more VRAM running CUDA; downloading it does not switch the provider.
 - Desktop builds pin VieNeu to 3.8.7, and each base desktop release build must verify that its packaged sidecar synthesizes a valid VieNeu WAV; the optional CUDA job is not gated on it.
-- When a newer stable release is out, the update notice offers a download button for this computer's installer (the Windows `.exe`, the macOS `.dmg` or the Linux AppImage) and then explains how to reinstall and reopen Volo AI to use the new version.
+- When a newer stable release is out, Update now in the update notice downloads it, installs it and reopens Volo AI on the new version, keeping your models, voices and audio. Installs that cannot update themselves, such as a `.deb` or `.rpm`, get a download button for the new installer instead. Copies on v0.2.0 or earlier need one manual install of this version first.
 - Model downloads that cannot reach Hugging Face now say so and ask you to check your connection, proxy or firewall, instead of showing a generic error.
 - On Windows, the app no longer stalls on its first status check, and the MSI installer builds again.
 - Releases now include `install.sh`, `install.ps1` and `latest.json`, so the one-line install commands in the README work instead of returning a 404.

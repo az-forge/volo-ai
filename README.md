@@ -305,7 +305,11 @@ notes. CI builds macOS ARM64, Windows x64, and Linux x64 packages; Intel macOS
 is not an official desktop release target. It publishes the GitHub Release
 with that tagged `release.md` only after every build and asset upload succeeds.
 The workflow also publishes `latest.json`, `install.sh`, `install.ps1`, and a
-macOS `.app.tar.gz` for the curl installers.
+macOS `.app.tar.gz` for the curl installers, plus `updater.json` and a `.sig`
+file beside each installer for the in-app updater. Signing those updates needs
+the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+repository secrets, and the matching public key in `plugins.updater.pubkey` of
+`apps/desktop/src-tauri/tauri.conf.json`; the release stops early without them.
 Linux installers use CPU-only PyTorch. Users can install the matching optional
 NVIDIA runtime from Settings; it requires internet and a compatible NVIDIA GPU
 and driver. CPU synthesis remains available during download, and a restart
