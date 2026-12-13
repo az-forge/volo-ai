@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import os
@@ -6,6 +7,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 import wave
 from datetime import datetime, timezone
@@ -3853,6 +3855,46 @@ class TranscribeVideoTests(unittest.TestCase):
             self.assertEqual(response["error"]["code"], code, result)
         self.engine.transcribe_with_timestamps.side_effect = None
 
+    def test_whisper_failure_reports_the_underlying_error(self):
+        self.engine.transcribe_with_timestamps.side_effect = FileNotFoundError(
+            "Cannot load dependency data, is `kernels` correctly installed?"
+        )
+        with tempfile.TemporaryDirectory() as data_dir:
+            with patch("tts_mcp.desktop.DATA_DIR", Path(data_dir)):
+                response = self.run_transcribe({})
+            events = [
+                json.loads(line)
+                for line in (Path(data_dir) / "diagnostics.jsonl")
+                .read_text(encoding="utf-8")
+                .splitlines()
+            ]
+        self.engine.transcribe_with_timestamps.side_effect = None
+
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "transcription_failed")
+        self.assertEqual(
+            response["error"]["detail"],
+            "FileNotFoundError: Cannot load dependency data, is `kernels` correctly installed?",
+        )
+        event = events[-1]
+        self.assertEqual(event["code"], "transcription_failed")
+        self.assertEqual(event["message"], "TranscriptionError; caused by FileNotFoundError")
+        self.assertIn("The above caused:", event["traceback"])
+
+    def test_error_detail_is_one_bounded_line(self):
+        from tts_mcp.transcribe import _error_detail
+
+        self.assertEqual(_error_detail(RuntimeError()), "RuntimeError")
+        self.assertEqual(_error_detail(RuntimeError("a\n  b")), "RuntimeError: a b")
+        long_detail = _error_detail(RuntimeError("x" * 1000))
+        self.assertEqual(len(long_detail), 300)
+        self.assertTrue(long_detail.endswith("..."))
+
+    def test_errors_without_detail_omit_the_field(self):
+        response = self.run_transcribe({"url": "http://example.com/video"})
+        self.assertFalse(response["ok"])
+        self.assertNotIn("detail", response["error"])
+
     def test_chunk_without_end_uses_duration(self):
         self.engine.transcribe_with_timestamps.return_value = {
             "text": "tail",
@@ -4279,3 +4321,37 @@ class StallTracebackTests(unittest.TestCase):
                     dump.assert_called_once()
                     self.assertEqual(dump.call_args.args[0], expected)
                     self.assertTrue(dump.call_args.kwargs["repeat"])
+
+
+class ImportCheckTests(unittest.TestCase):
+    def test_import_check_reports_a_broken_import(self):
+        stderr = io.StringIO()
+        with (
+            patch.dict(sys.modules, {"omnivoice": None}),
+            contextlib.redirect_stderr(stderr),
+        ):
+            self.assertEqual(desktop_module._import_check(), 1)
+        self.assertIn("Import check failed: ModuleNotFoundError", stderr.getvalue())
+
+    def test_import_check_passes_when_imports_load(self):
+        fake_omnivoice = types.ModuleType("omnivoice")
+        fake_omnivoice.OmniVoice = object
+        whisper = types.ModuleType("transformers.models.whisper")
+        whisper.modeling_whisper = types.ModuleType("transformers.models.whisper.modeling_whisper")
+        pipelines = types.ModuleType("transformers.pipelines")
+        pipelines.automatic_speech_recognition = types.ModuleType(
+            "transformers.pipelines.automatic_speech_recognition"
+        )
+        with patch.dict(
+            sys.modules,
+            {
+                "omnivoice": fake_omnivoice,
+                "transformers.models.whisper": whisper,
+                "transformers.models.whisper.modeling_whisper": whisper.modeling_whisper,
+                "transformers.pipelines": pipelines,
+                "transformers.pipelines.automatic_speech_recognition": (
+                    pipelines.automatic_speech_recognition
+                ),
+            },
+        ):
+            self.assertEqual(desktop_module._import_check(), 0)

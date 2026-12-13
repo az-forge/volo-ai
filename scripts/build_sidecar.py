@@ -494,6 +494,10 @@ def main() -> int:
         str(work_dir),
         "--collect-all",
         "omnivoice",
+        # transformers imports kernels, which reads its own python_depends.json at
+        # import time; without that data file OmniVoice and Whisper cannot load.
+        "--collect-all",
+        "kernels",
         "--collect-all",
         "vieneu",
         "--collect-all",

@@ -27,6 +27,7 @@ import {
   providerIsReady,
   toVoiceName,
   voiceNameFromFile,
+  withErrorDetail,
 } from "./lib/app-helpers";
 import type { ImportStatus } from "./lib/app-types";
 import {
@@ -1439,7 +1440,7 @@ function App() {
   function transcribeErrorMessage(reason: unknown): string {
     if (reason instanceof SidecarError) {
       const localized = copy.transcribeErrors[reason.code];
-      if (localized) return localized;
+      if (localized) return withErrorDetail(localized, reason.detail);
       return reason.message || copy.transcribeErrors.transcription_failed;
     }
     return reason instanceof Error ? reason.message : copy.transcribeErrors.transcription_failed;

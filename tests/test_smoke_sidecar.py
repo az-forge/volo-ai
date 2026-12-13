@@ -216,6 +216,7 @@ class SmokeSidecarTests(_SmokeCase):
 
     def test_main_runs_bundled_audiocpp_help(self):
         audiocpp_name = "audiocpp-cli-x86_64-pc-windows-msvc.exe"
+        exe_name = "tts-sidecar.exe" if os.name == "nt" else "tts-sidecar"
         sidecar_dir = self._staged([audiocpp_name])
         audiocpp = sidecar_dir / audiocpp_name
 
@@ -241,7 +242,39 @@ class SmokeSidecarTests(_SmokeCase):
             result = smoke_sidecar.main()
 
         self.assertEqual(result, 0)
-        self.assertEqual(run.call_args_list[-1].args[0], [str(audiocpp), "--help"])
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertIn([str(audiocpp), "--help"], commands)
+        self.assertEqual(commands[-1], [str(sidecar_dir / exe_name), "--import-check"])
+
+    def test_main_fails_when_import_check_fails(self):
+        audiocpp_name = "audiocpp-cli-x86_64-unknown-linux-gnu"
+        sidecar_dir = self._staged([audiocpp_name])
+        proc = _FakeProcess(['{"ok": false, "error": {"code": "invalid_json"}}\n'])
+        ok_check = subprocess.CompletedProcess(args=[], returncode=0, stdout="ok", stderr="")
+        failed_import = subprocess.CompletedProcess(
+            args=[],
+            returncode=1,
+            stdout="",
+            stderr="Import check failed: FileNotFoundError: Cannot load dependency data",
+        )
+
+        def fake_run(command, *args, **kwargs):
+            return failed_import if command[-1] == "--import-check" else ok_check
+
+        with (
+            patch.object(sys, "argv", ["smoke_sidecar.py", str(sidecar_dir)]),
+            patch.object(
+                smoke_sidecar.subprocess, "Popen", side_effect=lambda *a, **k: proc
+            ) as popen,
+            patch.object(smoke_sidecar.subprocess, "run", side_effect=fake_run),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+        ):
+            result = smoke_sidecar.main()
+
+        self.assertEqual(result, 1)
+        self.assertIn("Cannot load dependency data", errors.getvalue())
+        popen.assert_not_called()
 
     def test_main_decodes_sidecar_pipes_as_utf8(self):
         sidecar_dir = self._staged(["audiocpp-cli-aarch64-apple-darwin"])

@@ -134,3 +134,9 @@ export function providerUnavailableText(
   }
   return status.unavailable_reason;
 }
+
+/** Append the engine's one-line error detail to a localized message, if any. */
+export function withErrorDetail(message: string, detail: string | undefined): string {
+  const trimmed = detail?.trim();
+  return trimmed ? `${message} (${trimmed})` : message;
+}

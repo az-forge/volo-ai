@@ -147,6 +147,42 @@ def _check_bundled_audiocpp(sidecar_dir: Path) -> int:
     return 0
 
 
+IMPORT_CHECK_TIMEOUT = 300.0
+
+
+def _check_imports(executable: Path, data_dir: str) -> int:
+    """Import OmniVoice and Whisper in the frozen sidecar, without any model.
+
+    The protocol checks below only drive VieNeu, so a bundle that cannot import
+    OmniVoice (0.3.0 missed kernels' data file) would otherwise ship.
+    """
+    env = dict(os.environ, TTS_MCP_DATA_DIR=data_dir)
+    started = time.perf_counter()
+    try:
+        check = subprocess.run(
+            [str(executable), "--import-check"],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=IMPORT_CHECK_TIMEOUT,
+            env=env,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"smoke_sidecar: import check did not finish: {exc}", file=sys.stderr)
+        return 1
+    if check.returncode != 0:
+        detail = check.stderr.strip()[-4000:] or check.stdout.strip()[-4000:]
+        print(
+            f"smoke_sidecar: OmniVoice/Whisper import check failed: {detail}",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"import check passed in {time.perf_counter() - started:.3f}s")
+    return 0
+
+
 def _validate_wav(path: Path) -> str | None:
     """Return None when path is a complete readable PCM WAV, else a reason."""
     try:
@@ -185,6 +221,9 @@ def main() -> int:
         return 1
     if _check_bundled_audiocpp(sidecar_dir) != 0:
         return 1
+    with tempfile.TemporaryDirectory(prefix="tts-sidecar-imports-") as import_data_dir:
+        if _check_imports(executable, import_data_dir) != 0:
+            return 1
 
     timeout = SYNTHESIZE_TIMEOUT if synthesize else TOTAL_TIMEOUT
     deadline = time.perf_counter() + timeout

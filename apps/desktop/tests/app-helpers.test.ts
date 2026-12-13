@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { hardwareFit, providerUnavailableText } from "../src/lib/app-helpers.ts";
+import { hardwareFit, providerUnavailableText, withErrorDetail } from "../src/lib/app-helpers.ts";
 import type { HardwareStatus, ProviderStatus } from "../src/lib/sidecar.ts";
 
 function hardware(overrides: Partial<HardwareStatus> = {}): HardwareStatus {
@@ -91,4 +91,13 @@ test("providerUnavailableText is null for a ready provider or no status", () => 
     null,
   );
   assert.equal(providerUnavailableText(undefined, "x"), null);
+});
+
+test("withErrorDetail appends the engine's error detail when there is one", () => {
+  assert.equal(
+    withErrorDetail("The local transcription could not be completed.", "FileNotFoundError: x"),
+    "The local transcription could not be completed. (FileNotFoundError: x)",
+  );
+  assert.equal(withErrorDetail("Failed.", undefined), "Failed.");
+  assert.equal(withErrorDetail("Failed.", "   "), "Failed.");
 });
