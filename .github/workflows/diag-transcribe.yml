@@ -1,0 +1,44 @@
+name: Diag transcribe macOS (temporary)
+on:
+  push:
+    branches: [diag/transcribe-macos]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      TTS_MCP_DATA_DIR: ${{ runner.temp }}/data
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install like the release job
+        run: |
+          python -m pip install -e '.[mp3]'
+          python -m pip list 2>/dev/null | grep -iE '^(torch|torchaudio|transformers|omnivoice|numpy|soundfile|accelerate|tokenizers) '
+      - name: Make speech clips with say
+        run: |
+          python - <<'PY'
+          s = ("Amazon Web Services leaders say the company may rewrite many services from Java to Rust "
+               "over the next one or two years, to save memory and improve latency. ")
+          open("short.txt","w").write(s)
+          open("long.txt","w").write(s * 16)
+          PY
+          say -f short.txt -o short.aiff && afconvert -f WAVE -d LEI16@16000 -c 1 short.aiff short.wav
+          say -f long.txt -o long.aiff && afconvert -f WAVE -d LEI16@16000 -c 1 long.aiff long.wav
+          afinfo long.wav | grep -i duration
+      - name: Unfrozen engine path (CPU on runner)
+        run: python diag/unfrozen.py short.wav long.wav
+      - name: Released v0.3.0 sidecar
+        if: always()
+        run: |
+          gh release download v0.3.0 -R "$GITHUB_REPOSITORY" -p 'volo-ai_v0.3.0_macos_arm64.app.tar.gz'
+          mkdir app && tar -xzf volo-ai_v0.3.0_macos_arm64.app.tar.gz -C app
+          python diag/frozen.py "app/Volo AI.app/Contents/Resources/sidecar/tts-sidecar" "$TTS_MCP_DATA_DIR" \
+            'https://www.youtube.com/watch?v=jNQXAC9IVRw'
+          tail -c 6000 "$TTS_MCP_DATA_DIR/sidecar-stderr.log" || true
+          tail -c 6000 "$TTS_MCP_DATA_DIR/diagnostics.jsonl" || true
