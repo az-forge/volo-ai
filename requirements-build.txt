@@ -1,1 +1,7 @@
 pyinstaller>=6.0,<7
+# setuptools 82 dropped pkg_resources. On runners where an older setuptools
+# was uninstalled, an empty pkg_resources folder can stay behind, and
+# PyInstaller's pkg_resources runtime hook then crashes the frozen sidecar
+# at start ("module 'pkg_resources' has no attribute 'NullProvider'").
+# torch needs setuptools>=77.0.3.
+setuptools>=77.0.3,<82
