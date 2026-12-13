@@ -246,6 +246,7 @@ function App() {
   const [takes, setTakes] = useState<TakeItem[]>([]);
   const [activeTakeId, setActiveTakeId] = useState<string | null>(null);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [downloadStartedTag, setDownloadStartedTag] = useState<string | null>(null);
   const [dismissedUpdateTag, setDismissedUpdateTag] = useState<string | null>(() =>
     readDismissedTag(),
   );
@@ -783,6 +784,22 @@ function App() {
         undefined,
         "Could not open the release page.",
       );
+    }
+  }
+
+  async function downloadUpdateInstaller() {
+    if (!visibleUpdate?.downloadUrl) return;
+    try {
+      await shellOpen(visibleUpdate.downloadUrl);
+      setDownloadStartedTag(visibleUpdate.tag);
+    } catch {
+      recordFrontendDiagnostic(
+        "frontend_error",
+        "release_download_open_failed",
+        undefined,
+        "Could not open the installer download.",
+      );
+      await openUpdateRelease();
     }
   }
 
@@ -1528,6 +1545,10 @@ function App() {
               <UpdateBanner
                 copy={copy}
                 tag={visibleUpdate.tag}
+                platform={visibleUpdate.platform}
+                canDownload={visibleUpdate.downloadUrl !== null}
+                downloadStarted={downloadStartedTag === visibleUpdate.tag}
+                onDownload={() => void downloadUpdateInstaller()}
                 onOpenRelease={() => void openUpdateRelease()}
                 onDismiss={dismissUpdateBanner}
               />
@@ -1568,6 +1589,10 @@ function App() {
         <UpdateBanner
           copy={copy}
           tag={visibleUpdate.tag}
+          platform={visibleUpdate.platform}
+          canDownload={visibleUpdate.downloadUrl !== null}
+          downloadStarted={downloadStartedTag === visibleUpdate.tag}
+          onDownload={() => void downloadUpdateInstaller()}
           onOpenRelease={() => void openUpdateRelease()}
           onDismiss={dismissUpdateBanner}
         />

@@ -420,14 +420,27 @@ const resources = {
         section: "APP UPDATES",
         title: "App updates",
         description:
-          "Volo AI checks for a newer stable release at startup, at most once a day. Nothing downloads or installs.",
+          "Volo AI checks for a newer stable release at startup, at most once a day. When one is out, a notice lets you download its installer. Nothing downloads until you click.",
         checkNow: "Check for updates",
         checking: "Checking…",
         current: "Volo AI is up to date.",
         unavailable: "Could not check for updates. Try again.",
         bannerTitle: "Version {{version}} is available.",
         bannerDescription:
-          "Get the latest stable Volo AI release on GitHub. Nothing downloads or installs.",
+          "Download the installer for this computer. After it finishes, reinstall Volo AI and open it again to use the new version.",
+        bannerReleaseOnly:
+          "Get the latest stable Volo AI release on GitHub, then reinstall Volo AI and open it again to use the new version.",
+        download: "Download {{version}}",
+        downloadAgain: "Download again",
+        downloadStartedTitle: "Downloading Volo AI {{version}} in your browser.",
+        reinstallWindows:
+          "When it finishes, quit Volo AI, remove the old version in Settings > Apps (leave “Delete the application data” unticked to keep your models and voices), run the installer you downloaded, then open Volo AI again.",
+        reinstallMacos:
+          "When it finishes, quit Volo AI, open the .dmg file, drag Volo AI into Applications and choose Replace, then open Volo AI again.",
+        reinstallLinux:
+          "When it finishes, quit Volo AI, delete the old AppImage, make the new one executable (chmod +x) and open it. Your models and voices stay in place.",
+        reinstallOther:
+          "When it finishes, quit Volo AI, remove the old version, install the one you downloaded, then open Volo AI again.",
         viewRelease: "View release",
         dismiss: "Dismiss",
       },
@@ -999,14 +1012,27 @@ const resources = {
         section: "CẬP NHẬT ỨNG DỤNG",
         title: "Cập nhật ứng dụng",
         description:
-          "Volo AI kiểm tra bản phát hành ổn định mới khi khởi động, tối đa mỗi ngày một lần. Ứng dụng không tự tải hay cài đặt.",
+          "Volo AI kiểm tra bản phát hành ổn định mới khi khởi động, tối đa mỗi ngày một lần. Khi có bản mới, thông báo sẽ cho bạn tải bộ cài. Ứng dụng chỉ tải khi bạn bấm.",
         checkNow: "Kiểm tra cập nhật",
         checking: "Đang kiểm tra…",
         current: "Volo AI đã là bản mới nhất.",
         unavailable: "Không thể kiểm tra cập nhật. Hãy thử lại.",
         bannerTitle: "Đã có phiên bản {{version}}.",
         bannerDescription:
-          "Nhận bản phát hành ổn định mới nhất của Volo AI trên GitHub. Ứng dụng không tự tải hay cài đặt.",
+          "Tải bộ cài cho máy này. Tải xong, hãy cài lại Volo AI rồi mở lại ứng dụng để dùng bản mới.",
+        bannerReleaseOnly:
+          "Tải bản phát hành ổn định mới nhất của Volo AI trên GitHub, rồi cài lại và mở lại ứng dụng để dùng bản mới.",
+        download: "Tải bản {{version}}",
+        downloadAgain: "Tải lại",
+        downloadStartedTitle: "Đang tải Volo AI {{version}} trong trình duyệt.",
+        reinstallWindows:
+          "Tải xong, hãy thoát Volo AI, gỡ bản cũ trong Cài đặt > Ứng dụng (đừng tích “Delete the application data” để giữ model và giọng), chạy bộ cài vừa tải rồi mở lại Volo AI.",
+        reinstallMacos:
+          "Tải xong, hãy thoát Volo AI, mở file .dmg, kéo Volo AI vào Applications và chọn Thay thế, rồi mở lại Volo AI.",
+        reinstallLinux:
+          "Tải xong, hãy thoát Volo AI, xoá file AppImage cũ, cấp quyền chạy cho file mới (chmod +x) rồi mở nó. Model và giọng của bạn vẫn được giữ nguyên.",
+        reinstallOther:
+          "Tải xong, hãy thoát Volo AI, gỡ bản cũ, cài bản vừa tải rồi mở lại Volo AI.",
         viewRelease: "Xem bản phát hành",
         dismiss: "Ẩn",
       },
@@ -1567,6 +1593,20 @@ export function createUiCopy(t: TFunction) {
     updateUnavailable: t("update.unavailable"),
     updateBannerTitle: (version: string) => t("update.bannerTitle", { version }),
     updateBannerDescription: t("update.bannerDescription"),
+    updateBannerReleaseOnly: t("update.bannerReleaseOnly"),
+    updateDownload: (version: string) => t("update.download", { version }),
+    updateDownloadAgain: t("update.downloadAgain"),
+    updateDownloadStartedTitle: (version: string) => t("update.downloadStartedTitle", { version }),
+    updateReinstallSteps: (platform: "windows" | "macos" | "linux" | null) =>
+      t(
+        platform === "windows"
+          ? "update.reinstallWindows"
+          : platform === "macos"
+            ? "update.reinstallMacos"
+            : platform === "linux"
+              ? "update.reinstallLinux"
+              : "update.reinstallOther",
+      ),
     updateViewRelease: t("update.viewRelease"),
     updateDismiss: t("update.dismiss"),
     enterText: t("errors.enterText"),
