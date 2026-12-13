@@ -7,8 +7,22 @@ const AUTOMATIC_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const LAST_AUTOMATIC_CHECK_KEY = "volo-ai.update-last-check";
 const DISMISSED_TAG_KEY = "volo-ai.update-dismissed-tag";
 
+export type UpdatePlatform = "windows" | "macos" | "linux";
+
+// The installer a person downloads by hand for each platform. Each name matches
+// what .github/workflows/release.yml uploads: volo-ai_<tag>_<os>_<arch><suffix>.
+const INSTALLER_SUFFIXES: Record<UpdatePlatform, string> = {
+  windows: "_windows_x64.exe",
+  macos: "_macos_arm64.dmg",
+  linux: "_linux_x64.appimage",
+};
+
+export type LatestRelease = { tag: string; url: string; downloadUrl: string | null };
+
 export type UpdateCheckResult =
-  { kind: "available"; tag: string; url: string } | { kind: "current" } | { kind: "unavailable" };
+  | ({ kind: "available"; platform: UpdatePlatform | null } & LatestRelease)
+  | { kind: "current" }
+  | { kind: "unavailable" };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -80,7 +94,56 @@ export function isSafeGithubReleaseUrl(value: unknown, tag: string): value is st
   }
 }
 
-export function parseLatestRelease(value: unknown): { tag: string; url: string } | null {
+export function detectUpdatePlatform(userAgent: string | undefined): UpdatePlatform | null {
+  if (!userAgent) return null;
+  if (/Windows/i.test(userAgent)) return "windows";
+  if (/Macintosh|Mac OS X/i.test(userAgent)) return "macos";
+  if (/Linux|X11/i.test(userAgent) && !/Android/i.test(userAgent)) return "linux";
+  return null;
+}
+
+export function installerAssetName(tag: string, platform: UpdatePlatform): string {
+  return `volo-ai_${tag}${INSTALLER_SUFFIXES[platform]}`;
+}
+
+export function isSafeGithubDownloadUrl(value: unknown, tag: string, name: string): boolean {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "github.com" &&
+      url.port === "" &&
+      url.username === "" &&
+      url.password === "" &&
+      url.search === "" &&
+      url.hash === "" &&
+      url.pathname === `/${GITHUB_REPOSITORY}/releases/download/${tag}/${name}`
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function pickInstallerUrl(
+  assets: unknown,
+  tag: string,
+  platform: UpdatePlatform | null,
+): string | null {
+  if (platform === null || !Array.isArray(assets)) return null;
+  const name = installerAssetName(tag, platform);
+  for (const asset of assets) {
+    if (!isRecord(asset) || asset.name !== name || asset.state !== "uploaded") continue;
+    const url = asset.browser_download_url;
+    if (typeof url === "string" && isSafeGithubDownloadUrl(url, tag, name)) return url;
+  }
+  return null;
+}
+
+export function parseLatestRelease(
+  value: unknown,
+  platform: UpdatePlatform | null = null,
+): LatestRelease | null {
   if (!isRecord(value)) return null;
   const tag = value.tag_name;
   if (
@@ -92,11 +155,12 @@ export function parseLatestRelease(value: unknown): { tag: string; url: string }
   ) {
     return null;
   }
-  return { tag, url: value.html_url };
+  return { tag, url: value.html_url, downloadUrl: pickInstallerUrl(value.assets, tag, platform) };
 }
 
 export async function checkLatestRelease(
   installedVersion: string | null,
+  platform: UpdatePlatform | null = detectUpdatePlatform(globalThis.navigator?.userAgent),
 ): Promise<UpdateCheckResult> {
   if (installedVersion === null || !INSTALLED_VERSION_PATTERN.test(installedVersion)) {
     return { kind: "unavailable" };
@@ -107,10 +171,10 @@ export async function checkLatestRelease(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!response.ok) return { kind: "unavailable" };
-    const release = parseLatestRelease(await response.json());
+    const release = parseLatestRelease(await response.json(), platform);
     if (!release) return { kind: "unavailable" };
     return compareVersions(installedVersion, release.tag) === 1
-      ? { kind: "available", tag: release.tag, url: release.url }
+      ? { kind: "available", platform, ...release }
       : { kind: "current" };
   } catch {
     return { kind: "unavailable" };

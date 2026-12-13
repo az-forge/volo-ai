@@ -89,14 +89,17 @@ class PackageCudaRuntimeTests(unittest.TestCase):
                 ("volo-ai_v0.1.1_linux_x64.deb", b"deb"),
                 ("volo-ai_v0.1.1_linux_x64.rpm", b"rpm"),
                 ("volo-ai_v0.1.1_linux_x64.appimage", b"appimage"),
+                ("volo-ai_v0.1.1_windows_x64.exe.sig", b"sig"),
+                ("volo-ai_v0.1.1_linux_x64.appimage.sig", b"sig"),
                 ("latest.json", b"{}"),
+                ("updater.json", b"{}"),
                 ("install.sh", b"#!/bin/sh\n"),
                 ("install.ps1", b"# install\n"),
             ):
                 (assets / name).write_bytes(content)
 
             verified = verify_release_assets(assets, "0.1.1")
-            self.assertEqual(len(verified), 11 + len(manifest["parts"]))
+            self.assertEqual(len(verified), 14 + len(manifest["parts"]))
             cuda_assets = root / "cuda-assets"
             cuda_assets.mkdir()
             for path in assets.glob("volo-ai_v0.1.1_linux_x64_cuda*"):
@@ -173,6 +176,10 @@ class PackageCudaRuntimeTests(unittest.TestCase):
                 (assets / name).write_bytes(content)
             (assets / "notes.txt").write_bytes(b"notes")
             with self.assertRaisesRegex(ValueError, "Unexpected release asset"):
+                verify_release_assets(assets, "0.1.1")
+            (assets / "notes.txt").unlink()
+            (assets / "volo-ai_v0.1.1_windows_x64.exe.sig").write_bytes(b"sig")
+            with self.assertRaisesRegex(ValueError, "volo-ai_v0.1.1_windows_x64.exe.sig"):
                 verify_release_assets(assets, "0.1.1")
 
     def test_release_verifier_requires_all_installer_targets(self):

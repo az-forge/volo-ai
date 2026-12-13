@@ -10,6 +10,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AppShell } from "./components/shell/AppShell";
 import { TransportBar } from "./components/shell/TransportBar";
 import { UpdateBanner } from "./components/shell/UpdateBanner";
+import { installSignedUpdate, type UpdateInstallPhase } from "./lib/app-updater";
 import { ConfirmDialog } from "./components/ui/confirm-dialog";
 import { AudioHistoryView } from "./components/views/AudioHistoryView";
 import { LogsView } from "./components/views/LogsView";
@@ -246,6 +247,8 @@ function App() {
   const [takes, setTakes] = useState<TakeItem[]>([]);
   const [activeTakeId, setActiveTakeId] = useState<string | null>(null);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [downloadStartedTag, setDownloadStartedTag] = useState<string | null>(null);
+  const [installPhase, setInstallPhase] = useState<UpdateInstallPhase>({ kind: "idle" });
   const [dismissedUpdateTag, setDismissedUpdateTag] = useState<string | null>(() =>
     readDismissedTag(),
   );
@@ -783,6 +786,40 @@ function App() {
         undefined,
         "Could not open the release page.",
       );
+    }
+  }
+
+  async function installUpdate() {
+    if (!visibleUpdate) return;
+    if (installPhase.kind !== "idle" && installPhase.kind !== "manual") return;
+    try {
+      await installSignedUpdate(visibleUpdate.tag, setInstallPhase, () => client.stop());
+      setInstallPhase({ kind: "manual", reason: "unsupported" });
+    } catch (reason) {
+      recordFrontendDiagnostic(
+        "frontend_error",
+        "app_update_failed",
+        undefined,
+        reason instanceof Error ? reason.message : String(reason),
+      );
+      setInstallPhase({ kind: "manual", reason: "failed" });
+      void queryClient.invalidateQueries({ queryKey: STATUS_QUERY_KEY });
+    }
+  }
+
+  async function downloadUpdateInstaller() {
+    if (!visibleUpdate?.downloadUrl) return;
+    try {
+      await shellOpen(visibleUpdate.downloadUrl);
+      setDownloadStartedTag(visibleUpdate.tag);
+    } catch {
+      recordFrontendDiagnostic(
+        "frontend_error",
+        "release_download_open_failed",
+        undefined,
+        "Could not open the installer download.",
+      );
+      await openUpdateRelease();
     }
   }
 
@@ -1528,6 +1565,12 @@ function App() {
               <UpdateBanner
                 copy={copy}
                 tag={visibleUpdate.tag}
+                platform={visibleUpdate.platform}
+                canDownload={visibleUpdate.downloadUrl !== null}
+                downloadStarted={downloadStartedTag === visibleUpdate.tag}
+                installPhase={installPhase}
+                onInstall={() => void installUpdate()}
+                onDownload={() => void downloadUpdateInstaller()}
                 onOpenRelease={() => void openUpdateRelease()}
                 onDismiss={dismissUpdateBanner}
               />
@@ -1568,6 +1611,12 @@ function App() {
         <UpdateBanner
           copy={copy}
           tag={visibleUpdate.tag}
+          platform={visibleUpdate.platform}
+          canDownload={visibleUpdate.downloadUrl !== null}
+          downloadStarted={downloadStartedTag === visibleUpdate.tag}
+          installPhase={installPhase}
+          onInstall={() => void installUpdate()}
+          onDownload={() => void downloadUpdateInstaller()}
           onOpenRelease={() => void openUpdateRelease()}
           onDismiss={dismissUpdateBanner}
         />
