@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - "v*"
+  # A manual run builds and checks every bundle for the given version without
+  # publishing, so a release can be proven before its tag is pushed.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build for, e.g. v0.3.0 (nothing is published)"
+        required: true
 
 permissions:
   contents: read
@@ -30,7 +37,7 @@ jobs:
       - name: Validate tag, source versions, and release.md
         id: validate
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           python - <<'PY'
           import json
@@ -135,7 +142,7 @@ jobs:
             runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
     env:
-      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
       RELEASE_OS: ${{ matrix.os }}
       RELEASE_ARCH: ${{ matrix.arch }}
       TARGET_TRIPLE: ${{ matrix.target }}
@@ -333,7 +340,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         # The release config turns on signed updater artifacts; CI builds stay unsigned.
-        run: npm --prefix apps/desktop run tauri build -- --config src-tauri/tauri.release.conf.json
+        # --verbose shows the output of the AppImage bundler (linuxdeploy) when it fails.
+        run: npm --prefix apps/desktop run tauri build -- --verbose --config src-tauri/tauri.release.conf.json
 
       - name: Stage non-empty release bundles
         shell: bash
@@ -430,6 +438,7 @@ jobs:
 
   publish:
     name: Publish GitHub release
+    if: github.event_name == 'push'
     needs:
       - validate-release-inputs
       - build
@@ -452,7 +461,7 @@ jobs:
 
       - name: Generate installer manifest and stage install scripts
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           python scripts/release_manifest.py release-assets \
             --version "${RELEASE_TAG#v}" \
@@ -462,7 +471,7 @@ jobs:
 
       - name: Verify installers and CUDA runtime assets
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           python scripts/package_cuda_runtime.py verify release-assets "${RELEASE_TAG#v}"
 
@@ -470,7 +479,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
 
@@ -504,7 +513,7 @@ jobs:
     needs: validate-release-inputs
     runs-on: ubuntu-24.04
     env:
-      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - name: Check out tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
