@@ -257,13 +257,24 @@ def _normalize_macos_names(root: Path) -> None:
 # hold: WiX writes file names in code page 1252 and fails with LGHT0311.
 _UNUSED_BUNDLE_DATA = (Path("_internal") / "vieneu" / "assets" / "samples",)
 
+# numba's TBB threading layer links libtbb, which the build machines don't have,
+# so PyInstaller bundles the module with an unresolved dependency. The Linux
+# AppImage bundler (linuxdeploy) refuses any library whose dependencies it
+# cannot find. Without the module numba falls back to its OpenMP or workqueue
+# layer, which is all librosa needs.
+_UNUSED_BUNDLE_GLOBS = ("_internal/numba/np/ufunc/tbbpool*",)
+
 
 def _prune_unused_data(root: Path) -> None:
-    """Remove bundled package data the sidecar never reads."""
+    """Remove bundled package data and modules the sidecar never uses."""
     for relative in _UNUSED_BUNDLE_DATA:
         path = root / relative
         if path.is_dir() and not path.is_symlink():
             shutil.rmtree(path)
+    for pattern in _UNUSED_BUNDLE_GLOBS:
+        for path in root.glob(pattern):
+            if path.is_file() or path.is_symlink():
+                path.unlink()
 
 
 def _msi_incompatible_names(root: Path) -> list[str]:

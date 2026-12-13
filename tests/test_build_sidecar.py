@@ -313,6 +313,23 @@ class SidecarBuildTests(unittest.TestCase):
             self.assertFalse((staged / "samples").exists())
             self.assertTrue((staged / "voices_v3_turbo.json").is_file())
 
+    def test_builder_drops_numba_tbb_layer_with_unresolved_libtbb(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_windows_onedir(
+                root,
+                [
+                    "numba/np/ufunc/tbbpool.cp311-win_amd64.pyd",
+                    "numba/np/ufunc/omppool.cp311-win_amd64.pyd",
+                    "numba/np/ufunc/workqueue.cp311-win_amd64.pyd",
+                ],
+            )
+            ufunc = root / "sidecar" / "tts-sidecar" / "_internal" / "numba" / "np" / "ufunc"
+            self.assertEqual(
+                sorted(path.name for path in ufunc.iterdir()),
+                ["omppool.cp311-win_amd64.pyd", "workqueue.cp311-win_amd64.pyd"],
+            )
+
     def test_builder_rejects_other_names_the_msi_cannot_store(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(RuntimeError, "code page 1252"):
