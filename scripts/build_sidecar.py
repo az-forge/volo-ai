@@ -277,6 +277,63 @@ def _prune_unused_data(root: Path) -> None:
                 path.unlink()
 
 
+def _is_elf(path: Path) -> bool:
+    if path.is_symlink() or not path.is_file():
+        return False
+    with path.open("rb") as handle:
+        return handle.read(4) == b"\x7fELF"
+
+
+def _ldd_missing(path: Path) -> list[str]:
+    """Return the sonames ldd cannot resolve for an ELF file."""
+    result = subprocess.run(["ldd", str(path)], capture_output=True, text=True)
+    missing = []
+    for line in result.stdout.splitlines():
+        match = _LDD_MISSING.match(line)
+        if match is not None:
+            missing.append(match.group(1))
+    return missing
+
+
+def _patchelf_lines(*args: str) -> list[str]:
+    output = subprocess.check_output(["patchelf", *args], text=True)
+    return [line.strip() for line in output.splitlines() if line.strip()]
+
+
+def _prepare_linux_bundle_dependencies(root: Path) -> None:
+    """Make every ELF in the bundle resolve its libraries the way linuxdeploy checks.
+
+    The Linux AppImage bundler (linuxdeploy) runs ldd on every library in the
+    AppDir and refuses the build when a dependency is not found. Some wheels
+    vendor a library without an rpath beside the library it needs (scipy ships
+    an unused libgfortran that way); pointing its rpath at $ORIGIN fixes that.
+    Anything still unresolved fails here, with the full list, instead of deep
+    inside the Tauri build.
+    """
+    elf_files = sorted(path for path in root.rglob("*") if _is_elf(path))
+    unresolved: list[str] = []
+    for path in elf_files:
+        missing = _ldd_missing(path)
+        if not missing:
+            continue
+        needed = set(_patchelf_lines("--print-needed", str(path)))
+        rpath = _patchelf_lines("--print-rpath", str(path))
+        siblings = [name for name in missing if name in needed and (path.parent / name).is_file()]
+        if siblings and not rpath:
+            path.chmod(path.stat().st_mode | 0o200)
+            subprocess.run(
+                ["patchelf", "--force-rpath", "--set-rpath", "$ORIGIN", str(path)], check=True
+            )
+            missing = _ldd_missing(path)
+        unresolved.extend(f"{path.relative_to(root)} needs {name}" for name in missing)
+    if unresolved:
+        raise RuntimeError(
+            "The Linux sidecar bundle has libraries whose dependencies are not found, "
+            "which the AppImage bundler rejects; exclude or fix them in build_sidecar.py: "
+            + "; ".join(unresolved[:20])
+        )
+
+
 def _msi_incompatible_names(root: Path) -> list[str]:
     """Return bundle paths whose names the WiX MSI code page (1252) cannot store."""
     problems = []
@@ -465,6 +522,8 @@ def main() -> int:
         if not audiocpp_destination.name.endswith(".exe"):
             audiocpp_destination.chmod(audiocpp_destination.stat().st_mode | 0o111)
         print(audiocpp_destination)
+    if target.endswith("-linux-gnu") and output_dir == SIDECAR_DIR.resolve():
+        _prepare_linux_bundle_dependencies(destination)
     if target.endswith("apple-darwin"):
         _normalize_macos_names(destination)
     return 0
