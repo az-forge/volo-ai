@@ -212,7 +212,15 @@ class SidecarBuildTests(unittest.TestCase):
             ]
             self.assertEqual(
                 collected,
-                ["omnivoice", "vieneu", "vieneu_utils", "sea_g2p", "onnxruntime", "yt_dlp"],
+                [
+                    "omnivoice",
+                    "kernels",
+                    "vieneu",
+                    "vieneu_utils",
+                    "sea_g2p",
+                    "onnxruntime",
+                    "yt_dlp",
+                ],
             )
             self.assertIn("--onedir", command)
             self.assertNotIn("--onefile", command)

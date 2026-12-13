@@ -28,11 +28,26 @@ _FFMPEG_TIMEOUT_SECONDS = 600
 
 
 class TranscriptionError(Exception):
-    """User-actionable transcription failure carrying a stable error code."""
+    """User-actionable transcription failure carrying a stable error code.
 
-    def __init__(self, code: str, message: str):
+    ``detail`` names the underlying error in one short line, so a generic
+    failure still tells the user and the logs what actually went wrong.
+    """
+
+    def __init__(self, code: str, message: str, detail: str | None = None):
         super().__init__(message)
         self.code = code
+        self.detail = detail
+
+
+_DETAIL_LIMIT = 300
+
+
+def _error_detail(exc: BaseException) -> str:
+    """Return ``Type: message`` for an unexpected error, on one bounded line."""
+    text = " ".join(str(exc).split())
+    detail = f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+    return detail if len(detail) <= _DETAIL_LIMIT else detail[: _DETAIL_LIMIT - 3] + "..."
 
 
 def validate_video_url(value: Any) -> tuple[str, str]:
@@ -612,7 +627,9 @@ def transcribe_video(
             raise
         except Exception as exc:
             raise TranscriptionError(
-                "transcription_failed", "The local transcription could not be completed"
+                "transcription_failed",
+                "The local transcription could not be completed",
+                detail=_error_detail(exc),
             ) from exc
         _check_cancel(should_cancel)
         transcript, srt = _transcript_and_srt(result, meta["duration"])
