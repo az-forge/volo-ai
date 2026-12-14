@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Check,
   CircleStop,
@@ -10,6 +10,7 @@ import {
   Play,
   RotateCcw,
   SlidersHorizontal,
+  Smile,
   Sparkles,
   Trash2,
   Wand2,
@@ -216,6 +217,51 @@ function WorkspaceView({
     } catch {}
   };
 
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Selection offsets saved on blur — the menu opens after the textarea has
+  // lost focus, so the click handler cannot read them live. `draft` scopes the
+  // range: a programmatic draft swap (sample script, take load, clear) makes
+  // it stale, so inserts then append at the end of the new draft.
+  const savedRange = useRef<{ start: number; end: number; draft: string } | null>(null);
+  const cueChosen = useRef(false);
+  const pendingCaret = useRef<number | null>(null);
+
+  const emotionCues = [
+    { emoji: "😂", label: copy.emotionLaugh, tag: "[cười]" },
+    { emoji: "😮‍💨", label: copy.emotionSigh, tag: "[thở dài]" },
+    { emoji: "🗣️", label: copy.emotionClearThroat, tag: "[hắng giọng]" },
+  ] as const;
+
+  // After the controlled value commits, put the caret just after the inserted
+  // emoji. Focus comes from the menu's finalFocus; this only sets the offsets.
+  useLayoutEffect(() => {
+    if (pendingCaret.current === null) return;
+    const caret = pendingCaret.current;
+    pendingCaret.current = null;
+    textareaRef.current?.setSelectionRange(caret, caret);
+  }, [text]);
+
+  const insertEmotionCue = (emoji: string) => {
+    // Use the blur-saved range only while the draft is unchanged since blur;
+    // clamp it in case the value shrank while keeping the same content length.
+    const saved = savedRange.current;
+    const valid = saved && saved.draft === text;
+    const start = valid ? Math.min(saved.start, text.length) : text.length;
+    const end = valid ? Math.min(saved.end, text.length) : start;
+    const caret = start + emoji.length;
+    const next = text.slice(0, start) + emoji + text.slice(end);
+    cueChosen.current = true;
+    savedRange.current = { start: caret, end: caret, draft: next };
+    if (next === text) {
+      // Replacing an identical emoji commits nothing, so the layout effect
+      // never runs — restore the caret directly; finalFocus still refocuses.
+      textareaRef.current?.setSelectionRange(caret, caret);
+    } else {
+      pendingCaret.current = caret;
+    }
+    onTextChange(next);
+  };
+
   const currentSamples = SAMPLE_SCRIPTS[language] || SAMPLE_SCRIPTS.en;
 
   // Describe the take being played, not the current form selection.
@@ -299,6 +345,56 @@ function WorkspaceView({
                   </MenuPrimitive.Portal>
                 </MenuPrimitive.Root>
 
+                {!isOmniVoice && (
+                  <MenuPrimitive.Root
+                    onOpenChange={(open) => {
+                      if (open) cueChosen.current = false;
+                    }}
+                  >
+                    <MenuPrimitive.Trigger
+                      render={
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="h-8 gap-1.5 text-xs"
+                          title={copy.emotionCues}
+                          aria-label={copy.emotionCues}
+                        >
+                          <Smile className="size-3.5 text-(--accent)" />
+                          <span>{copy.emotionCues}</span>
+                        </Button>
+                      }
+                    />
+                    <MenuPrimitive.Portal>
+                      <MenuPrimitive.Positioner align="end" sideOffset={6} className="z-[90]">
+                        <MenuPrimitive.Popup
+                          finalFocus={() => (cueChosen.current ? textareaRef.current : true)}
+                          className="min-w-56 rounded-xl border border-(--border-strong) bg-(--surface) p-1.5 shadow-(--shadow-modal) outline-none"
+                        >
+                          {emotionCues.map((cue) => (
+                            <MenuPrimitive.Item
+                              key={cue.tag}
+                              onClick={() => insertEmotionCue(cue.emoji)}
+                              className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-(--secondary-foreground) outline-none data-[highlighted]:bg-(--surface-strong) data-[highlighted]:text-(--foreground)"
+                            >
+                              <span aria-hidden className="w-5 text-center">
+                                {cue.emoji}
+                              </span>
+                              <span>{cue.label}</span>
+                              <span className="ml-auto font-mono text-[10px] text-(--muted-foreground)">
+                                {cue.tag}
+                              </span>
+                            </MenuPrimitive.Item>
+                          ))}
+                          <div className="mt-1 border-t border-(--border) px-2.5 py-1.5 text-[10px] leading-4 text-(--muted-foreground)">
+                            {copy.emotionCuesNote}
+                          </div>
+                        </MenuPrimitive.Popup>
+                      </MenuPrimitive.Positioner>
+                    </MenuPrimitive.Portal>
+                  </MenuPrimitive.Root>
+                )}
+
                 <div className="flex items-center">
                   {/* Copy text */}
                   <Tooltip label={copy.copyScript}>
@@ -337,9 +433,17 @@ function WorkspaceView({
           </CardHeader>
           <CardContent className="p-0">
             <Textarea
+              ref={textareaRef}
               aria-label={copy.untitledSpeech}
               value={text}
               onChange={(event) => onTextChange(event.target.value)}
+              onBlur={(event) => {
+                savedRange.current = {
+                  start: event.currentTarget.selectionStart,
+                  end: event.currentTarget.selectionEnd,
+                  draft: event.currentTarget.value,
+                };
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !isGenerating) {
                   event.preventDefault();

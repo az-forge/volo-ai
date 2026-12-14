@@ -25,6 +25,7 @@ import {
   formatDuration,
   preferredVoiceForLanguage,
   providerIsReady,
+  resolveEmotionCues,
   toVoiceName,
   voiceNameFromFile,
   withErrorDetail,
@@ -1150,7 +1151,7 @@ function App() {
       const request: { type: string; [key: string]: unknown } = {
         type: "synthesize",
         provider,
-        text,
+        text: provider === "vieneu" ? resolveEmotionCues(text) : text,
         language,
         voice: mode,
         format,

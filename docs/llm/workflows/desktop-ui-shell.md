@@ -31,6 +31,19 @@ keeps state, queries, mutations, and sidecar orchestration.
 Shortcuts are ignored while a modal dialog or the command palette is open, and
 during IME composition.
 
+## Script editor controls
+
+With VieNeu selected, **Emotions** (**Biểu cảm** in Vietnamese) opens the
+keyboard-accessible menu beside Sample scripts. The menu shows laugh (😂),
+sigh (😮‍💨), and clear throat (🗣️) with their VieNeu tags and an experimental
+notice. Choosing a cue inserts the emoji at the caret or replaces the selected
+text. Focus returns to the editor so typing resumes after the complete emoji.
+Escape or an outside click dismisses the menu without changing the draft.
+
+Typing or pasting the same emoji works without the menu. The draft, Copy
+action, and session take retain the original text. Render and the render
+shortcut both use the [VieNeu request conversion](desktop-vieneu.md#dvp-desktop-emotion-cues).
+
 ## Command palette
 
 The palette is a Base UI dialog with a search input and two groups: Navigate
@@ -111,5 +124,7 @@ stays visible while a long script scrolls.
 - `apps/desktop/src/components/ui/collapsible.tsx`
 - `apps/desktop/src/components/ui/tooltip.tsx`
 - `apps/desktop/src/components/ui/kbd.tsx`
+- `apps/desktop/src/components/views/WorkspaceView.tsx`
+- `apps/desktop/src/lib/i18n.ts`
 - `apps/desktop/src/lib/theme.ts`
 - `apps/desktop/src/styles.css`
