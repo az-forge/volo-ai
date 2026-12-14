@@ -1,0 +1,57 @@
+docs/agent-devkit/changes/2026-12-14-desktop-vieneu-emoji/decisions.md
+  s_65e5c5fb3cd4c7::t_fcd0b3327c6583 9-15
+docs/agent-devkit/changes/2026-12-14-desktop-vieneu-emoji/delta.md
+  s_65e5c5fb3cd4c7::t_88f496fd2126f8 17-20,22,24-26,34
+apps/desktop/src/lib/i18n.ts
+  s_65e5c5fb3cd4c7::t_758337c58d4556 1462
+  s_65e5c5fb3cd4c7::t_3716b8ca003097 856-857
+  s_65e5c5fb3cd4c7::t_938b791e810c3c 245-246
+docs/agent-devkit/changes/2026-12-14-desktop-vieneu-emoji/design.md
+  s_65e5c5fb3cd4c7::t_e5b7f9d31a8d1d 18
+  s_65e5c5fb3cd4c7::t_ee803bc4d101a5 19-26
+docs/llm/workflows/desktop-vieneu.md
+  s_65e5c5fb3cd4c7::t_a28e67a4a2641e 31-34,36,38-40,48
+docs/agent-devkit/changes/2026-12-14-desktop-vieneu-emoji/handoff.md
+  s_8bcf677e016aca::t_f66a20ca893d5f 17-18,31
+  s_65e5c5fb3cd4c7::t_c2dcaca0e10a1c 30
+apps/desktop/src/components/views/WorkspaceView.tsx
+  s_65e5c5fb3cd4c7::t_62d2ac10bfaa20 357,365,369
+  s_65e5c5fb3cd4c7::t_914f36d6337d12 221-223
+  s_65e5c5fb3cd4c7::t_c712bc9dda92be 226-233
+  s_65e5c5fb3cd4c7::t_a9352c7c3906b0 358-362
+  s_65e5c5fb3cd4c7::t_ed12f4c8bc464d 209
+  s_65e5c5fb3cd4c7::t_f6ef72c5dfe64e 1
+  s_65e5c5fb3cd4c7::t_c78f29d8e95c0a 356,363-364,366-368,370-383
+docs/agent-devkit/changes/2026-12-14-desktop-vieneu-emoji/tasks.md
+  s_65e5c5fb3cd4c7::t_68fadb63980ee3 76,80,84
+  s_65e5c5fb3cd4c7::t_43522baeab814e 82
+  s_8bcf677e016aca::t_cb0f55f32acbb8 18-20,23,30,87
+docs/llm/workflows/desktop-ui-shell.md
+  s_65e5c5fb3cd4c7::t_cbfdd37118c4c9 37,43-50
+  s_65e5c5fb3cd4c7::t_21507411bab831 36,38-41
+  s_65e5c5fb3cd4c7::t_190cfcc61dfd83 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a8bea42434d92e8f039e727b41aeb1b0bac3e899",
+  "prompts": {},
+  "sessions": {
+    "s_65e5c5fb3cd4c7": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "gravel-bobolink",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    },
+    "s_8bcf677e016aca": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "mirage-anger",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    }
+  }
+}
