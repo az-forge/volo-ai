@@ -9,7 +9,7 @@ import { CommandPalette } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { useAppShortcuts } from "./useAppShortcuts";
-import type { ShellEngine } from "./types";
+import type { ShellEngine, ShellUpdate } from "./types";
 
 function AppShell({
   view,
@@ -23,6 +23,11 @@ function AppShell({
   engine,
   provider,
   language,
+  update,
+  onInstallUpdate,
+  onDownloadUpdate,
+  onOpenUpdateRelease,
+  onSupport,
   shortcutsEnabled = true,
   bottomBar,
   children,
@@ -38,6 +43,11 @@ function AppShell({
   engine: ShellEngine;
   provider: ProviderId;
   language: Language;
+  update: ShellUpdate | null;
+  onInstallUpdate: () => void;
+  onDownloadUpdate: () => void;
+  onOpenUpdateRelease: () => void;
+  onSupport: () => void;
   shortcutsEnabled?: boolean;
   bottomBar?: React.ReactNode;
   children: React.ReactNode;
@@ -96,6 +106,11 @@ function AppShell({
             engine={engine}
             provider={provider}
             language={language}
+            update={update}
+            onInstallUpdate={onInstallUpdate}
+            onDownloadUpdate={onDownloadUpdate}
+            onOpenUpdateRelease={onOpenUpdateRelease}
+            onSupport={onSupport}
           />
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar

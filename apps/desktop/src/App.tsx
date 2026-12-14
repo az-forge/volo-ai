@@ -62,13 +62,12 @@ import {
 import { applyTheme, readTheme, type ThemeMode } from "./lib/theme";
 import { TRANSCRIBE_PHASE_SET, isSupportedVideoUrl } from "./lib/transcribe";
 import {
-  automaticCheckDue,
   checkLatestRelease,
   clearDismissedTag,
   dismissUpdateTag,
   readDismissedTag,
-  recordAutomaticCheck,
   type UpdateCheckResult,
+  UPDATE_CHECK_INTERVAL_MS,
 } from "./lib/update-check";
 import {
   DEFAULT_ADVANCED,
@@ -554,10 +553,10 @@ function App() {
       setSelectedVoice(engineStatus.providers?.vieneu?.default_voice ?? "");
     }
   }, [engineStatus, providerStatuses]);
+  // The sidebar keeps showing an available update after its banner is dismissed.
+  const availableUpdate = updateResult?.kind === "available" ? updateResult : null;
   const visibleUpdate =
-    updateResult?.kind === "available" && updateResult.tag !== dismissedUpdateTag
-      ? updateResult
-      : null;
+    availableUpdate && availableUpdate.tag !== dismissedUpdateTag ? availableUpdate : null;
 
   async function importBundledSeedVoices() {
     if (bundledSeedImportStarted.current) return;
@@ -604,13 +603,22 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!automaticCheckDue()) return;
-    recordAutomaticCheck();
-    void getVersion()
-      .catch(() => null)
-      .then((version) => checkLatestRelease(version))
-      .then(setUpdateResult)
-      .catch(() => {});
+    // Check at every launch and again on an interval, so a release published
+    // while the app is open still shows up. A failed check keeps what is known.
+    const check = () => {
+      void getVersion()
+        .catch(() => null)
+        .then((version) => checkLatestRelease(version))
+        .then((result) =>
+          setUpdateResult((previous) =>
+            result.kind === "unavailable" && previous ? previous : result,
+          ),
+        )
+        .catch(() => {});
+    };
+    check();
+    const timer = window.setInterval(check, UPDATE_CHECK_INTERVAL_MS);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -777,9 +785,9 @@ function App() {
   }
 
   async function openUpdateRelease() {
-    if (!visibleUpdate) return;
+    if (!availableUpdate) return;
     try {
-      await shellOpen(visibleUpdate.url);
+      await shellOpen(availableUpdate.url);
     } catch {
       recordFrontendDiagnostic(
         "frontend_error",
@@ -791,10 +799,10 @@ function App() {
   }
 
   async function installUpdate() {
-    if (!visibleUpdate) return;
+    if (!availableUpdate) return;
     if (installPhase.kind !== "idle" && installPhase.kind !== "manual") return;
     try {
-      await installSignedUpdate(visibleUpdate.tag, setInstallPhase, () => client.stop());
+      await installSignedUpdate(availableUpdate.tag, setInstallPhase, () => client.stop());
       setInstallPhase({ kind: "manual", reason: "unsupported" });
     } catch (reason) {
       recordFrontendDiagnostic(
@@ -809,10 +817,10 @@ function App() {
   }
 
   async function downloadUpdateInstaller() {
-    if (!visibleUpdate?.downloadUrl) return;
+    if (!availableUpdate?.downloadUrl) return;
     try {
-      await shellOpen(visibleUpdate.downloadUrl);
-      setDownloadStartedTag(visibleUpdate.tag);
+      await shellOpen(availableUpdate.downloadUrl);
+      setDownloadStartedTag(availableUpdate.tag);
     } catch {
       recordFrontendDiagnostic(
         "frontend_error",
@@ -1868,6 +1876,18 @@ function App() {
         }}
         provider={provider}
         language={language}
+        update={
+          availableUpdate && {
+            tag: availableUpdate.tag,
+            installPhase,
+            canDownload: availableUpdate.downloadUrl !== null,
+            downloadStarted: downloadStartedTag === availableUpdate.tag,
+          }
+        }
+        onInstallUpdate={() => void installUpdate()}
+        onDownloadUpdate={() => void downloadUpdateInstaller()}
+        onOpenUpdateRelease={() => void openUpdateRelease()}
+        onSupport={() => void openCommunityPage("kofi")}
         shortcutsEnabled={!confirmDeleteName}
         bottomBar={workspaceBottomBar}
       >
