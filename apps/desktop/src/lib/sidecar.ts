@@ -59,7 +59,7 @@ type Success<T> = { id: string; ok: true; result: T };
 type Failure = {
   id: string;
   ok: false;
-  error: { code: string; message: string };
+  error: { code: string; message: string; detail?: string };
 };
 type Response<T> = Success<T> | Failure;
 
@@ -210,6 +210,8 @@ export class SidecarError extends Error {
   constructor(
     public code: string,
     message: string,
+    // One line naming the underlying error, when the engine reports one.
+    public detail?: string,
   ) {
     super(message);
   }
@@ -711,7 +713,10 @@ export class SidecarClient {
     if (!pending) return;
     this.pending.delete(message.id);
     if (message.ok) pending.resolve(message.result);
-    else pending.reject(new SidecarError(message.error.code, message.error.message));
+    else
+      pending.reject(
+        new SidecarError(message.error.code, message.error.message, message.error.detail),
+      );
   }
 
   private rejectAll(reason: Error): void {

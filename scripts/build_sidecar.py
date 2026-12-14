@@ -257,13 +257,107 @@ def _normalize_macos_names(root: Path) -> None:
 # hold: WiX writes file names in code page 1252 and fails with LGHT0311.
 _UNUSED_BUNDLE_DATA = (Path("_internal") / "vieneu" / "assets" / "samples",)
 
+# numba's TBB threading layer links libtbb, which the build machines don't have,
+# so PyInstaller bundles the module with an unresolved dependency. The Linux
+# AppImage bundler (linuxdeploy) refuses any library whose dependencies it
+# cannot find. Without the module numba falls back to its OpenMP or workqueue
+# layer, which is all librosa needs.
+_UNUSED_BUNDLE_GLOBS = ("_internal/numba/np/ufunc/tbbpool*",)
+
 
 def _prune_unused_data(root: Path) -> None:
-    """Remove bundled package data the sidecar never reads."""
+    """Remove bundled package data and modules the sidecar never uses."""
     for relative in _UNUSED_BUNDLE_DATA:
         path = root / relative
         if path.is_dir() and not path.is_symlink():
             shutil.rmtree(path)
+    for pattern in _UNUSED_BUNDLE_GLOBS:
+        for path in root.glob(pattern):
+            if path.is_file() or path.is_symlink():
+                path.unlink()
+
+
+def _is_elf(path: Path) -> bool:
+    """Return True for an ELF file, or a symlink to one."""
+    if not path.is_file():
+        return False
+    with path.open("rb") as handle:
+        return handle.read(4) == b"\x7fELF"
+
+
+def _ldd_missing(path: Path) -> list[str]:
+    """Return the sonames ldd cannot resolve for an ELF file."""
+    result = subprocess.run(["ldd", str(path)], capture_output=True, text=True)
+    missing = []
+    for line in result.stdout.splitlines():
+        match = _LDD_MISSING.match(line)
+        if match is not None:
+            missing.append(match.group(1))
+    return missing
+
+
+def _patchelf_lines(*args: str) -> list[str]:
+    output = subprocess.check_output(["patchelf", *args], text=True)
+    return [line.strip() for line in output.splitlines() if line.strip()]
+
+
+def _prepare_linux_bundle_dependencies(root: Path) -> None:
+    """Make every ELF in the bundle resolve its libraries the way linuxdeploy checks.
+
+    The Linux AppImage bundler (linuxdeploy) runs ldd on every library in the
+    AppDir and refuses the build when a dependency is not found. Some wheels
+    ship libraries that only load because another library was loaded first:
+    torchaudio's libraries have no rpath to torch/lib, and scipy vendors an
+    unused libgfortran with no rpath beside the libquadmath it needs. For each
+    such dependency that exists in exactly one place in the bundle, the
+    library's rpath gains a $ORIGIN-relative entry to it. Anything still
+    unresolved fails here, with the full list, instead of deep inside the
+    Tauri build.
+    """
+    # PyInstaller also links some libraries into _internal itself, and the Tauri
+    # bundle may copy such a link as a plain file, so each library must resolve
+    # from every path it is reachable by.
+    elf_paths = sorted(path for path in root.rglob("*") if _is_elf(path))
+    locations: dict[str, set[Path]] = {}
+    for path in elf_paths:
+        locations.setdefault(path.name, set()).add(path.resolve().parent)
+    new_entries: dict[Path, list[str]] = {}
+    for path in elf_paths:
+        missing = _ldd_missing(path)
+        if not missing:
+            continue
+        real = path.resolve()
+        needed = set(_patchelf_lines("--print-needed", str(real)))
+        for name in dict.fromkeys(missing):
+            homes = locations.get(name, set())
+            if name not in needed or len(homes) != 1:
+                continue
+            relative = os.path.relpath(next(iter(homes)), path.parent)
+            entry = "$ORIGIN" if relative == "." else f"$ORIGIN/{Path(relative).as_posix()}"
+            entries = new_entries.setdefault(real, [])
+            if entry not in entries:
+                entries.append(entry)
+    for real, added in new_entries.items():
+        entries = [
+            entry
+            for line in _patchelf_lines("--print-rpath", str(real))
+            for entry in line.split(":")
+            if entry
+        ]
+        entries += [entry for entry in added if entry not in entries]
+        real.chmod(real.stat().st_mode | 0o200)
+        subprocess.run(["patchelf", "--set-rpath", ":".join(entries), str(real)], check=True)
+    unresolved = [
+        f"{path.relative_to(root).as_posix()} needs {name}"
+        for path in elf_paths
+        for name in dict.fromkeys(_ldd_missing(path))
+    ]
+    if unresolved:
+        raise RuntimeError(
+            "The Linux sidecar bundle has libraries whose dependencies are not found, "
+            "which the AppImage bundler rejects; exclude or fix them in build_sidecar.py: "
+            + "; ".join(unresolved[:20])
+        )
 
 
 def _msi_incompatible_names(root: Path) -> list[str]:
@@ -400,6 +494,10 @@ def main() -> int:
         str(work_dir),
         "--collect-all",
         "omnivoice",
+        # transformers imports kernels, which reads its own python_depends.json at
+        # import time; without that data file OmniVoice and Whisper cannot load.
+        "--collect-all",
+        "kernels",
         "--collect-all",
         "vieneu",
         "--collect-all",
@@ -454,6 +552,8 @@ def main() -> int:
         if not audiocpp_destination.name.endswith(".exe"):
             audiocpp_destination.chmod(audiocpp_destination.stat().st_mode | 0o111)
         print(audiocpp_destination)
+    if target.endswith("-linux-gnu") and output_dir == SIDECAR_DIR.resolve():
+        _prepare_linux_bundle_dependencies(destination)
     if target.endswith("apple-darwin"):
         _normalize_macos_names(destination)
     return 0

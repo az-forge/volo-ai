@@ -12,9 +12,13 @@ import {
   IconLinux,
   IconRelease,
   IconSpark,
+  IconTerminal,
   IconWindows,
 } from "@/components/icons";
 import { HeroScene } from "@/components/hero-scene";
+import { AppShowcase } from "@/components/app-showcase";
+import { InstallCommand } from "@/components/install-command";
+import { SmartDownload, type PrimaryAsset } from "@/components/smart-download";
 import { PlatformHint } from "@/components/platform-hint";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { formatBytes, getLatestRelease, GITHUB_REPOSITORY, PLATFORM_KEYS, type PlatformKey, type ReleaseAsset } from "@/lib/releases";
@@ -26,6 +30,15 @@ const platformIcons: Record<PlatformKey, typeof IconApple> = {
   macos_arm64: IconApple,
   windows_x64: IconWindows,
   linux_x64: IconLinux,
+};
+
+const INSTALL_SH = `curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh | sh`;
+const INSTALL_PS1 = `irm https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.ps1 | iex`;
+
+const PREFERRED_FORMATS: Record<PlatformKey, string[]> = {
+  macos_arm64: [".dmg"],
+  windows_x64: [".exe", ".msi"],
+  linux_x64: [".appimage", ".deb"],
 };
 
 const workflowBars = [20, 36, 28, 58, 42, 70, 48, 82, 55, 96, 62, 76, 43, 88, 54, 72, 34, 64, 41, 80, 52, 68, 30, 48, 24, 56, 34, 66, 39, 58, 26, 44];
@@ -83,10 +96,34 @@ export default async function LocaleHomePage({ params }: PageProps) {
     }).format(new Date(release.publishedAt));
   }
 
+  const primaryAssets: Partial<Record<PlatformKey, PrimaryAsset>> = {};
+  if (release.kind === "available") {
+    for (const key of PLATFORM_KEYS) {
+      const asset = PREFERRED_FORMATS[key]
+        .map((format) => release.platforms[key].find((item) => item.format === format))
+        .find(Boolean);
+      if (asset) primaryAssets[key] = { url: asset.url, format: asset.format, size: formatBytes(asset.size, locale) };
+    }
+  }
+  const platformNames = Object.fromEntries(
+    PLATFORM_KEYS.map((key) => [key, text.platforms[key].name]),
+  ) as Record<PlatformKey, string>;
+  const smartDownload = (location: "hero" | "cta") => (
+    <SmartDownload
+      assets={primaryAssets}
+      names={platformNames}
+      version={release.kind === "available" ? release.tag : null}
+      fallbackLabel={text.heroAction}
+      downloadForLabel={text.heroDownloadFor}
+      otherLabel={text.heroOtherSystems}
+      location={location}
+    />
+  );
+
   return (
     <>
       <a className="skip-link" href="#main-content">
-        {locale === "vi" ? "Chuyển đến nội dung chính" : "Skip to main content"}
+        {text.skipLink}
       </a>
 
       <SiteHeader locale={locale} text={text} />
@@ -102,9 +139,7 @@ export default async function LocaleHomePage({ params }: PageProps) {
             </h1>
             <p className="hero-description">{text.heroBody}</p>
             <div className="hero-actions">
-              <a className="button button-primary" href="#downloads" data-umami-event="download_section_click" data-umami-event-location="hero">
-                {text.heroAction} <IconDownload />
-              </a>
+              {smartDownload("hero")}
               <a className="button button-secondary" href={`https://github.com/${GITHUB_REPOSITORY}`} data-umami-event="github_click" data-umami-event-location="hero">
                 <IconGithub /> {text.sourceAction}
               </a>
@@ -140,6 +175,15 @@ export default async function LocaleHomePage({ params }: PageProps) {
           </div>
         </section>
 
+        <ul className="stats-strip page-shell">
+          {text.stats.map((stat) => (
+            <li key={stat.label}>
+              <b>{stat.value}</b>
+              <span>{stat.label}</span>
+            </li>
+          ))}
+        </ul>
+
         <section className="about-section page-shell" id="about" aria-labelledby="about-title">
           <div className="section-heading">
             <p className="eyebrow"><span className="eyebrow-mark" aria-hidden="true" />{text.aboutEyebrow}</p>
@@ -164,6 +208,15 @@ export default async function LocaleHomePage({ params }: PageProps) {
           </div>
         </section>
 
+        <section className="showcase-section page-shell" id="inside" aria-labelledby="showcase-title">
+          <div className="showcase-heading">
+            <p className="eyebrow"><span className="eyebrow-mark" aria-hidden="true" />{text.showcaseEyebrow}</p>
+            <h2 id="showcase-title">{text.showcaseTitle}</h2>
+            <p className="showcase-note">{text.showcaseNote}</p>
+          </div>
+          <AppShowcase views={text.showcaseViews} mock={text.mock} sidebar={text.showcaseSidebar} tabsLabel={text.showcaseTabsLabel} />
+        </section>
+
         <section className="downloads-section" id="downloads" aria-labelledby="downloads-title">
           <div className="page-shell downloads-inner">
             <div className="downloads-heading">
@@ -172,7 +225,7 @@ export default async function LocaleHomePage({ params }: PageProps) {
                 <h2 id="downloads-title">{text.downloadsTitle}</h2>
                 <p className="downloads-intro">{text.downloadsIntro}</p>
               </div>
-              <span className="platform-count"><b>03</b> {locale === "vi" ? "hệ điều hành" : "platforms"}</span>
+              <span className="platform-count"><b>03</b> {text.platformCount}</span>
             </div>
 
             <div className={`release-banner release-${release.kind}`} aria-live="polite">
@@ -245,6 +298,7 @@ export default async function LocaleHomePage({ params }: PageProps) {
                     {key === "macos_arm64" && (
                       <div className="mac-help">
                         <p className="mac-warning"><span aria-hidden="true"><IconAlert /></span>{text.macWarning}</p>
+                        {release.kind === "available" && <p className="mac-tip"><IconTerminal />{text.macInstallTip}</p>}
                         <details className="help-disclosure">
                           <summary>{text.macHelpTitle}<span className="disclosure-icon" aria-hidden="true"><IconChevronDown /></span></summary>
                           <div className="help-content">
@@ -290,9 +344,68 @@ export default async function LocaleHomePage({ params }: PageProps) {
               })}
             </div>
 
+            {release.kind === "available" && (
+              <section className="quick-install" aria-labelledby="quick-install-title">
+                <div className="quick-install-copy">
+                  <p className="quick-install-label">{text.quickInstallLabel}</p>
+                  <h3 id="quick-install-title">{text.quickInstallTitle}</h3>
+                  <p>{text.quickInstallBody}</p>
+                </div>
+                <div className="quick-install-commands">
+                  <InstallCommand
+                    label={text.quickInstallUnix}
+                    command={INSTALL_SH}
+                    shell="unix"
+                    copyLabel={text.copyCommand}
+                    copiedLabel={text.copiedCommand}
+                  />
+                  <InstallCommand
+                    label={text.quickInstallWindows}
+                    command={INSTALL_PS1}
+                    shell="windows"
+                    copyLabel={text.copyCommand}
+                    copiedLabel={text.copiedCommand}
+                  />
+                </div>
+              </section>
+            )}
+
             <div className="download-footer">
-              <span>{locale === "vi" ? "Không tìm thấy bản phù hợp?" : "Need a different build?"}</span>
+              <span>{text.needDifferentBuild}</span>
               <a href={`https://github.com/${GITHUB_REPOSITORY}/releases`}>{text.releasesLink}<IconExternal /></a>
+            </div>
+          </div>
+        </section>
+
+        <section className="faq-section page-shell" id="faq" aria-labelledby="faq-title">
+          <div className="section-heading">
+            <p className="eyebrow"><span className="eyebrow-mark" aria-hidden="true" />{text.faqEyebrow}</p>
+            <h2 id="faq-title">{text.faqTitle}</h2>
+          </div>
+          <div className="faq-list">
+            {text.faq.map((item, index) => (
+              <details className="faq-item" key={item.q} open={index === 0}>
+                <summary>{item.q}<span className="disclosure-icon" aria-hidden="true"><IconChevronDown /></span></summary>
+                <p>{item.a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        <section className="cta-section page-shell" aria-labelledby="cta-title">
+          <div className="cta-band">
+            <div className="waveform cta-wave" aria-hidden="true">
+              {workflowBars.map((height, index) => (
+                <span key={index} style={{ height: `${height}%`, "--bar": index } as React.CSSProperties} />
+              ))}
+            </div>
+            <h2 id="cta-title">{text.ctaTitle}</h2>
+            <p>{text.ctaBody}</p>
+            <div className="hero-actions">
+              {smartDownload("cta")}
+              <a className="button button-ghost" href={`https://github.com/${GITHUB_REPOSITORY}`} data-umami-event="github_click" data-umami-event-location="cta">
+                <IconGithub /> {text.sourceAction}
+              </a>
             </div>
           </div>
         </section>

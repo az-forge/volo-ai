@@ -1,6 +1,8 @@
 import {
   AudioLines,
   Captions,
+  Download,
+  Heart,
   History,
   Library,
   Logs,
@@ -16,8 +18,9 @@ import type { ThemeMode } from "@/lib/theme";
 import { shortcutLabel } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { EngineCard } from "./EngineCard";
+import { SidebarUpdateCard } from "./SidebarUpdateCard";
 import { ThemeSwitch } from "./ThemeSwitch";
-import type { ShellEngine } from "./types";
+import type { ShellEngine, ShellUpdate } from "./types";
 
 type NavEntry = [AppView, string, LucideIcon, string];
 
@@ -65,6 +68,11 @@ function Sidebar({
   engine,
   provider,
   language,
+  update,
+  onInstallUpdate,
+  onDownloadUpdate,
+  onOpenUpdateRelease,
+  onSupport,
 }: {
   view: AppView;
   onNavigate: (view: AppView) => void;
@@ -74,6 +82,11 @@ function Sidebar({
   engine: ShellEngine;
   provider: ProviderId;
   language: Language;
+  update: ShellUpdate | null;
+  onInstallUpdate: () => void;
+  onDownloadUpdate: () => void;
+  onOpenUpdateRelease: () => void;
+  onSupport: () => void;
 }) {
   const entries = navEntries(copy);
   const workspaceEntries = entries.slice(0, 4);
@@ -144,6 +157,15 @@ function Sidebar({
         </nav>
 
         <div className="mt-auto border-t border-(--border) pt-4">
+          {update && (
+            <SidebarUpdateCard
+              copy={copy}
+              update={update}
+              onInstall={onInstallUpdate}
+              onDownload={onDownloadUpdate}
+              onOpenRelease={onOpenUpdateRelease}
+            />
+          )}
           <EngineCard copy={copy} engine={engine} provider={provider} language={language} />
           <div className="mt-3 flex items-center justify-between px-1">
             <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.15em] text-(--muted-foreground)">
@@ -151,6 +173,15 @@ function Sidebar({
             </span>
             <ThemeSwitch theme={theme} onChange={onThemeChange} copy={copy} compact />
           </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onSupport}
+            className="mt-2 w-full justify-start gap-2 text-(--muted-foreground) hover:text-(--foreground)"
+          >
+            <Heart className="size-3.5 text-pink-500" />
+            {copy.supportOnKofi}
+          </Button>
         </div>
       </aside>
 
@@ -183,7 +214,37 @@ function Sidebar({
             </Tooltip>
           ))}
         </nav>
-        <div className="mt-auto">
+        <div className="mt-auto flex flex-col items-center gap-2">
+          {update && (
+            <Tooltip label={copy.updateSidebarTitle(update.tag)} side="right">
+              <Button
+                variant="secondary"
+                size="icon"
+                onClick={
+                  update.installPhase.kind === "manual"
+                    ? update.canDownload
+                      ? onDownloadUpdate
+                      : onOpenUpdateRelease
+                    : onInstallUpdate
+                }
+                aria-label={copy.updateSidebarTitle(update.tag)}
+                className="size-10 rounded-xl border-(--accent-border) text-(--accent)"
+              >
+                <Download />
+              </Button>
+            </Tooltip>
+          )}
+          <Tooltip label={copy.supportOnKofi} side="right">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onSupport}
+              aria-label={copy.supportOnKofi}
+              className="size-10 rounded-xl"
+            >
+              <Heart className="text-pink-500" />
+            </Button>
+          </Tooltip>
           <Tooltip label={ready ? copy.offlineEngine : copy.engineUnavailable} side="right">
             <span
               aria-hidden="true"

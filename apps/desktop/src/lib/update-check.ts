@@ -3,8 +3,9 @@ const RELEASES_API = `https://api.github.com/repos/${GITHUB_REPOSITORY}/releases
 const RELEASE_TAG_PATTERN = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const INSTALLED_VERSION_PATTERN = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const REQUEST_TIMEOUT_MS = 5_000;
-const AUTOMATIC_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
-const LAST_AUTOMATIC_CHECK_KEY = "volo-ai.update-last-check";
+// How often a running app looks for a newer release again, on top of the check
+// at every launch, so a release published mid-session still reaches the user.
+export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const DISMISSED_TAG_KEY = "volo-ai.update-dismissed-tag";
 
 export type UpdatePlatform = "windows" | "macos" | "linux";
@@ -26,21 +27,6 @@ export type UpdateCheckResult =
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function automaticCheckDue(now: number = Date.now()): boolean {
-  try {
-    const last = Number(window.localStorage.getItem(LAST_AUTOMATIC_CHECK_KEY));
-    return !Number.isFinite(last) || last > now || now - last >= AUTOMATIC_CHECK_INTERVAL_MS;
-  } catch {
-    return true;
-  }
-}
-
-export function recordAutomaticCheck(now: number = Date.now()): void {
-  try {
-    window.localStorage.setItem(LAST_AUTOMATIC_CHECK_KEY, String(now));
-  } catch {}
 }
 
 export function readDismissedTag(): string | null {

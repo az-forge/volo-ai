@@ -124,12 +124,13 @@ def _ok(request_id: str, result: Any) -> dict[str, Any]:
     return {"id": request_id, "ok": True, "result": result}
 
 
-def _error(request_id: str, code: str, message: str) -> dict[str, Any]:
-    return {
-        "id": request_id,
-        "ok": False,
-        "error": {"code": code, "message": message},
-    }
+def _error(
+    request_id: str, code: str, message: str, detail: str | None = None
+) -> dict[str, Any]:
+    error: dict[str, Any] = {"code": code, "message": message}
+    if detail:
+        error["detail"] = detail
+    return {"id": request_id, "ok": False, "error": error}
 
 
 def _chained_os_error_message(exc: BaseException) -> str | None:
@@ -165,7 +166,7 @@ def _record_dispatch_failure(
     category = (
         "runtime_install_failed" if operation == "install_nvidia_runtime" else "request_failed"
     )
-    stack = "".join(traceback.format_list(traceback.extract_tb(exc.__traceback__)))[-12_000:]
+    stack = "".join(traceback.format_list(traceback.extract_tb(exc.__traceback__)))
     message = desktop_diagnostics.os_error_message(exc)
     if message is None:
         cause = _chained_os_error_message(exc)
@@ -175,6 +176,16 @@ def _record_dispatch_failure(
             message = (
                 str(exc) if operation in {"status", "prepare_model"} else type(exc).__name__
             )
+            if exc.__cause__ is not None and message == type(exc).__name__:
+                message = f"{message}; caused by {type(exc.__cause__).__name__}"
+    if exc.__cause__ is not None:
+        # A wrapped failure (e.g. transcription_failed) is only diagnosable from
+        # its cause, so the cause's frames come first.
+        cause_stack = "".join(
+            traceback.format_list(traceback.extract_tb(exc.__cause__.__traceback__))
+        )
+        stack = f"{cause_stack}The above caused:\n{stack}"
+    stack = stack[-12_000:]
     desktop_diagnostics.record(
         DATA_DIR,
         category,
@@ -204,6 +215,28 @@ def _runtime_check() -> int:
     except Exception as exc:
         print(
             f"CUDA runtime check failed: {type(exc).__name__}: {str(exc)[:500]}",
+            file=sys.stderr,
+        )
+        return 1
+
+
+def _import_check() -> int:
+    """Import the OmniVoice and Whisper code without loading any model weights.
+
+    A frozen sidecar can miss package data that is only read at import time;
+    0.3.0 shipped without kernels' python_depends.json, so every OmniVoice and
+    transcription request failed. The release smoke test runs this so such a
+    bundle fails the build instead.
+    """
+    try:
+        from omnivoice import OmniVoice  # noqa: F401
+        from transformers.models.whisper import modeling_whisper  # noqa: F401
+        from transformers.pipelines import automatic_speech_recognition  # noqa: F401
+
+        return 0
+    except Exception as exc:
+        print(
+            f"Import check failed: {type(exc).__name__}: {str(exc)[:500]}",
             file=sys.stderr,
         )
         return 1
@@ -1184,7 +1217,7 @@ def dispatch_request(
         return _error(request_id, "invalid_request", f"Unknown operation: {operation}")
     except TranscriptionError as exc:
         record_failure(exc.code, exc)
-        return _error(request_id, exc.code, str(exc))
+        return _error(request_id, exc.code, str(exc), exc.detail)
     except ModelDownloadUnavailable as exc:
         record_failure("download_unavailable", exc)
         return _error(request_id, "download_unavailable", str(exc))
@@ -1390,6 +1423,8 @@ def main() -> None:
     _arm_stall_traceback()
     if sys.argv[1:] == ["--runtime-check"]:
         raise SystemExit(_runtime_check())
+    if sys.argv[1:] == ["--import-check"]:
+        raise SystemExit(_import_check())
     runtime_path, fallback_reason = desktop_runtime.select(
         DATA_DIR, os.environ.get("TTS_MCP_APP_VERSION")
     )

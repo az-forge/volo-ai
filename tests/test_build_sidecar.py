@@ -212,7 +212,15 @@ class SidecarBuildTests(unittest.TestCase):
             ]
             self.assertEqual(
                 collected,
-                ["omnivoice", "vieneu", "vieneu_utils", "sea_g2p", "onnxruntime", "yt_dlp"],
+                [
+                    "omnivoice",
+                    "kernels",
+                    "vieneu",
+                    "vieneu_utils",
+                    "sea_g2p",
+                    "onnxruntime",
+                    "yt_dlp",
+                ],
             )
             self.assertIn("--onedir", command)
             self.assertNotIn("--onefile", command)
@@ -312,6 +320,70 @@ class SidecarBuildTests(unittest.TestCase):
             staged = root / "sidecar" / "tts-sidecar" / "_internal" / "vieneu" / "assets"
             self.assertFalse((staged / "samples").exists())
             self.assertTrue((staged / "voices_v3_turbo.json").is_file())
+
+    def test_builder_drops_numba_tbb_layer_with_unresolved_libtbb(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_windows_onedir(
+                root,
+                [
+                    "numba/np/ufunc/tbbpool.cp311-win_amd64.pyd",
+                    "numba/np/ufunc/omppool.cp311-win_amd64.pyd",
+                    "numba/np/ufunc/workqueue.cp311-win_amd64.pyd",
+                ],
+            )
+            ufunc = root / "sidecar" / "tts-sidecar" / "_internal" / "numba" / "np" / "ufunc"
+            self.assertEqual(
+                sorted(path.name for path in ufunc.iterdir()),
+                ["omppool.cp311-win_amd64.pyd", "workqueue.cp311-win_amd64.pyd"],
+            )
+
+    def test_linux_bundle_points_rpathless_library_at_its_sibling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            libs = root / "_internal" / "scipy.libs"
+            libs.mkdir(parents=True)
+            gfortran = libs / "libgfortran-8f1e9814.so.5.0.0"
+            gfortran.write_bytes(b"\x7fELF gfortran")
+            (libs / "libquadmath-828275a7.so.0.0.0").write_bytes(b"\x7fELF quadmath")
+            (libs / "README.txt").write_text("not a library")
+            fixed: set[Path] = set()
+
+            def ldd_missing(path: Path) -> list[str]:
+                if path == gfortran and path.resolve() not in fixed:
+                    return ["libquadmath-828275a7.so.0.0.0"]
+                return []
+
+            def patchelf_lines(*args: str) -> list[str]:
+                if args[0] == "--print-needed":
+                    return ["libquadmath-828275a7.so.0.0.0", "libc.so.6"]
+                return []
+
+            def run(command, check):
+                fixed.add(Path(command[-1]))
+
+            with (
+                patch.object(build_sidecar, "_ldd_missing", side_effect=ldd_missing),
+                patch.object(build_sidecar, "_patchelf_lines", side_effect=patchelf_lines),
+                patch.object(build_sidecar.subprocess, "run", side_effect=run) as run_mock,
+            ):
+                build_sidecar._prepare_linux_bundle_dependencies(root)
+            run_mock.assert_called_once_with(
+                ["patchelf", "--set-rpath", "$ORIGIN", str(gfortran.resolve())], check=True
+            )
+
+    def test_linux_bundle_rejects_unresolved_dependencies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            module = root / "_internal" / "numba" / "np" / "ufunc" / "tbbpool.so"
+            module.parent.mkdir(parents=True)
+            module.write_bytes(b"\x7fELF tbbpool")
+            with (
+                patch.object(build_sidecar, "_ldd_missing", return_value=["libtbb.so.12"]),
+                patch.object(build_sidecar, "_patchelf_lines", return_value=["libtbb.so.12"]),
+                self.assertRaisesRegex(RuntimeError, "tbbpool.so needs libtbb.so.12"),
+            ):
+                build_sidecar._prepare_linux_bundle_dependencies(root)
 
     def test_builder_rejects_other_names_the_msi_cannot_store(self):
         with tempfile.TemporaryDirectory() as tmp:
