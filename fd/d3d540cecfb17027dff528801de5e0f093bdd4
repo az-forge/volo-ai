@@ -1,0 +1,63 @@
+.agents/skills/implement-task/references/test-first.md
+  s_fc149c95ff6bee::t_58de6a149da4c3 1-57
+distribution/install.sh
+  s_d9b9ca57c74c85::t_a90313d47ed53a 55-56
+  s_d9b9ca57c74c85::t_7c674492e27745 65-67,69
+.agents/skills/plan-feature/references/tasks-template.md
+  s_fc149c95ff6bee::t_58de6a149da4c3 26-31,62-67,81-82
+docs/llm/INDEX.md
+  s_d9b9ca57c74c85::t_303c2ba6420277 118
+  s_d9b9ca57c74c85::t_11ba5d8f00fa04 119-121
+.agents/skills/using-devkit/references/legacy.md
+  s_fc149c95ff6bee::t_58de6a149da4c3 6-7
+.agents/skills/review-and-verify/SKILL.md
+  s_fc149c95ff6bee::t_58de6a149da4c3 129-131,162-170,195-199,203-207,210-212,214-216
+.agents/skills/read-codebase-context/references/source-less-map.md
+  s_fc149c95ff6bee::t_58de6a149da4c3 1-14
+docs/llm/architecture/overview.md
+  s_d9b9ca57c74c85::t_1db9aa971bbefc 319
+  s_d9b9ca57c74c85::t_d428471b89b43b 320-324
+distribution/install.ps1
+  s_d9b9ca57c74c85::t_f36cb3f5981e6a 23-24
+  s_d9b9ca57c74c85::t_3f203e0a77829f 42-43
+  s_d9b9ca57c74c85::t_be05642a9827fc 41,44-57,64
+.agents/skills/document-wiki/SKILL.md
+  s_fc149c95ff6bee::t_58de6a149da4c3 64-68
+.agents/skills/implement-task/SKILL.md
+  s_fc149c95ff6bee::t_58de6a149da4c3 88-92,198
+skills-lock.json
+  s_fc149c95ff6bee::t_0c9e01733a052b 32
+  s_fc149c95ff6bee::t_7392e66873dcb1 92
+  s_fc149c95ff6bee::t_788b3f48f1711f 62
+  s_fc149c95ff6bee::t_18de32bf81a494 56
+  s_fc149c95ff6bee::t_906da3eb5964f7 50
+  s_fc149c95ff6bee::t_729cbe72118e39 20
+.agents/skills/read-codebase-context/SKILL.md
+  s_fc149c95ff6bee::t_58de6a149da4c3 29-39,86-89
+.agents/skills/plan-feature/SKILL.md
+  s_fc149c95ff6bee::t_58de6a149da4c3 69-84,87,89-90,99-104,139-141,152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fdd3d540cecfb17027dff528801de5e0f093bdd4",
+  "prompts": {},
+  "sessions": {
+    "s_d9b9ca57c74c85": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "perpetual-cockroach",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    },
+    "s_fc149c95ff6bee": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "hurricane-duke",
+        "model": "unknown"
+      },
+      "human_author": "asta-nguyen <asta.dev.520@gmail.com>"
+    }
+  }
+}
