@@ -21,11 +21,11 @@ jobs:
           say "Amazon Web Services leaders say the company may rewrite many services from Java to Rust." -o short.aiff
           afconvert -f WAVE -d LEI16@16000 -c 1 short.aiff short.wav
           echo "DIAG_REF_AUDIO=$PWD/short.wav" >> "$GITHUB_ENV"
-      - name: Download the fixed macOS build from the dry run
+      - name: Download the 0.3.1 macOS build from the release run
         uses: actions/download-artifact@v4
         with:
           name: release-macos-arm64
-          run-id: 49120220167
+          run-id: 49192031418
           github-token: ${{ github.token }}
           path: fixed
       - name: Fixed sidecar with OmniVoice and Whisper
@@ -41,3 +41,5 @@ jobs:
           printf '{"id":"p","type":"prepare_model","provider":"omnivoice"}\n' > /dev/null
           python diag/frozen.py "$sidecar" "$TTS_MCP_DATA_DIR" 'https://www.youtube.com/watch?v=jNQXAC9IVRw'
           tail -c 4000 "$TTS_MCP_DATA_DIR/diagnostics.jsonl" || true
+      - name: Checksum of the tested bundle
+        run: shasum -a 256 fixed/*

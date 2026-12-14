@@ -1,7 +1,7 @@
 """Temporary diagnostic: drive the released sidecar over its JSONL protocol."""
 import json, os, subprocess, sys, threading, queue, time
 exe, data_dir = sys.argv[1], sys.argv[2]
-env = dict(os.environ, TTS_MCP_DATA_DIR=data_dir, TTS_MCP_APP_VERSION="0.3.0")
+env = dict(os.environ, TTS_MCP_DATA_DIR=data_dir, TTS_MCP_APP_VERSION="0.3.1")
 log = open(os.path.join(data_dir, "sidecar-stderr.log"), "wb")
 p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, env=env, text=True, bufsize=1)
 q = queue.Queue()
