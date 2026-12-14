@@ -5,6 +5,7 @@ import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { getChangelogEntries, renderChangelogMarkdown } from "@/lib/changelog";
 import { formatBytes, getReleaseForTag, PLATFORM_KEYS, type PlatformKey, type ReleaseAsset, type TagRelease } from "@/lib/releases";
 import { copy, isLocale, type Locale } from "@/lib/site-copy";
+import { pageMetadata } from "@/lib/seo";
 
 export const runtime = "nodejs";
 
@@ -17,10 +18,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!isLocale(locale)) return {};
 
   const localeCopy = copy[locale];
-  return {
-    title: localeCopy.changelogMetadataTitle,
-    description: localeCopy.changelogMetadataDescription,
-  };
+  return pageMetadata(locale, "/changelog", localeCopy.changelogMetadataTitle, localeCopy.changelogMetadataDescription);
 }
 
 function hasAssets(release: TagRelease): release is TagRelease & { kind: "available" } {

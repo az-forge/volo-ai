@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
 import { notFound } from "next/navigation";
 import Script from "next/script";
-import { KofiWidget } from "@/components/kofi-widget";
+import { SITE_URL, pageMetadata } from "@/lib/seo";
 import { copy, isLocale } from "@/lib/site-copy";
 import "../globals.css";
 
@@ -20,8 +20,8 @@ export async function generateMetadata({ params }: LocaleParams): Promise<Metada
 
   const localeCopy = copy[locale];
   return {
-    title: localeCopy.metadataTitle,
-    description: localeCopy.metadataDescription,
+    metadataBase: new URL(SITE_URL),
+    ...pageMetadata(locale, "", localeCopy.metadataTitle, localeCopy.metadataDescription),
   };
 }
 
@@ -36,7 +36,6 @@ export default async function LocaleRootLayout({
     <html lang={locale}>
       <body className={manrope.className}>
         {children}
-        <KofiWidget />
         <Script
           defer
           src="https://umami.n2q.site/script.js"

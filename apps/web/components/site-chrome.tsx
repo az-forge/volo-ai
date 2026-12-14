@@ -1,7 +1,8 @@
 import Image from "next/image";
 import logo from "@/app/icon.png";
-import { IconArrowRight, IconDownload, IconGithub } from "@/components/icons";
+import { IconArrowRight, IconDownload, IconGithub, IconHeart } from "@/components/icons";
 import { GITHUB_REPOSITORY } from "@/lib/releases";
+import { KOFI_URL } from "@/lib/seo";
 import { copy, type Locale } from "@/lib/site-copy";
 
 type SiteText = (typeof copy)[Locale];
@@ -42,7 +43,7 @@ export function SiteHeader({
   return (
     <header className="site-header page-shell">
       <a className="brand" href={`/${locale}`} aria-label={homeLabel}>
-        <Image className="brand-mark" src={logo} alt="" width={48} height={48} sizes="48px" />
+        <Image className="brand-mark" src={logo} alt="" width={48} height={48} sizes="48px" priority />
         <span className="brand-name">volo<span>ai</span></span>
       </a>
 
@@ -94,7 +95,7 @@ export function SiteFooter({ locale, text }: { locale: Locale; text: SiteText })
         <Image className="brand-mark" src={logo} alt="" width={48} height={48} sizes="48px" />
         <span className="brand-name">volo<span>ai</span></span>
       </a>
-      <p>{text.footerText}</p>
+      <p>{text.footerText}<span className="footer-license">{text.openSource}</span></p>
       <div className="footer-meta">
         <span>{text.footerNote}</span>
         <a href={`https://github.com/${GITHUB_REPOSITORY}/discussions/categories/ideas`}>
@@ -104,6 +105,10 @@ export function SiteFooter({ locale, text }: { locale: Locale; text: SiteText })
         <a href={`https://github.com/${GITHUB_REPOSITORY}`}>
           <IconGithub />
           {text.starProject}
+        </a>
+        <a href={KOFI_URL} data-umami-event="kofi_click" data-umami-event-location="footer">
+          <IconHeart />
+          {text.supportProject}
         </a>
       </div>
     </footer>

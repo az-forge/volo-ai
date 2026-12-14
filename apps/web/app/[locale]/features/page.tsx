@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { IconArrowRight, IconDownload, IconGithub } from "@/components/icons";
+import { IconArrowRight, IconDownload, IconGithub, IconHeart } from "@/components/icons";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { GITHUB_REPOSITORY } from "@/lib/releases";
 import { copy, isLocale } from "@/lib/site-copy";
+import { KOFI_URL, pageMetadata } from "@/lib/seo";
 
 export const runtime = "nodejs";
 
@@ -16,10 +17,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!isLocale(locale)) return {};
 
   const localeCopy = copy[locale];
-  return {
-    title: localeCopy.featuresMetadataTitle,
-    description: localeCopy.featuresMetadataDescription,
-  };
+  return pageMetadata(locale, "/features", localeCopy.featuresMetadataTitle, localeCopy.featuresMetadataDescription);
 }
 
 export default async function FeaturesPage({ params }: PageProps) {
@@ -85,6 +83,9 @@ export default async function FeaturesPage({ params }: PageProps) {
               </a>
               <a className="button button-secondary" href={`https://github.com/${GITHUB_REPOSITORY}`}>
                 <IconGithub />{text.starProject}
+              </a>
+              <a className="button button-secondary" href={KOFI_URL} data-umami-event="kofi_click" data-umami-event-location="features">
+                <IconHeart />{text.supportProject}
               </a>
             </div>
             <p className="community-note">{text.communityNotice}</p>

@@ -90,6 +90,11 @@ summary:focus-visible {
   outline-offset: 4px;
 }
 
+.copy-button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
 .icon {
   width: 1em;
   height: 1em;
@@ -116,6 +121,12 @@ summary:focus-visible {
   transform: translateY(-160%);
   background: var(--ink);
   color: var(--paper);
+}
+
+/* The hero waveform band is wider than the page on purpose; keep it from
+   adding a sideways scroll on narrow screens. `clip` keeps the header sticky. */
+body {
+  overflow-x: clip;
 }
 
 .skip-link:focus {
@@ -1138,6 +1149,135 @@ details[open] > summary .disclosure-icon {
   height: 0.9rem;
 }
 
+.mac-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0 0 0.7rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.mac-tip .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: none;
+  margin-top: 0.1rem;
+  color: var(--accent-strong);
+}
+
+.quick-install {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: clamp(1.2rem, 3vw, 2.5rem);
+  margin-top: 1rem;
+  padding: 1.4rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 1rem;
+}
+
+.quick-install-label {
+  margin: 0;
+  color: var(--accent-strong);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.quick-install h3 {
+  margin: 0.35rem 0 0.45rem;
+  font-size: 1.15rem;
+  letter-spacing: -0.03em;
+}
+
+.quick-install-copy > p:last-child {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.65;
+}
+
+.quick-install-commands {
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+}
+
+.install-command {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.install-command-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.install-command-line {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: 0.6rem;
+  background: var(--forest);
+  color: #f4f1ea;
+}
+
+.install-command-line code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 0.7rem 0.85rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+
+.install-prompt {
+  margin-right: 0.6rem;
+  color: var(--forest-muted);
+  user-select: none;
+}
+
+.copy-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  padding-inline: 0.9rem;
+  border: 0;
+  border-left: 1px solid rgb(244 241 234 / 0.14);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.copy-button:hover {
+  background: rgb(244 241 234 / 0.08);
+}
+
+.copy-button[data-copied] {
+  color: #b9d9b4;
+}
+
+.copy-button .icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.footer-license {
+  display: block;
+  margin-top: 0.2rem;
+}
+
 .site-footer {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
@@ -1533,6 +1673,10 @@ details[open] > summary .disclosure-icon {
     overflow-x: auto;
     scrollbar-width: none;
     white-space: nowrap;
+    /* Fade the right edge so a link cut off on small phones reads as scrollable. */
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+    padding-right: 1.5rem;
     color: var(--muted);
     font-size: 0.8rem;
     font-weight: 600;
@@ -1572,6 +1716,11 @@ details[open] > summary .disclosure-icon {
 }
 
 @media (max-width: 720px) {
+  .quick-install {
+    grid-template-columns: 1fr;
+    padding: 1.1rem;
+  }
+
   .page-shell {
     width: min(100% - 2rem, 1280px);
   }

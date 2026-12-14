@@ -244,6 +244,21 @@ export const copy = {
     appleCommandLink: "Apple's Gatekeeper command guidance",
     footerText: "A local voice studio for your desktop.",
     footerNote: "Built for macOS, Windows, and Linux.",
+    skipLink: "Skip to main content",
+    platformCount: "platforms",
+    needDifferentBuild: "Need a different build?",
+    quickInstallLabel: "QUICK INSTALL",
+    quickInstallTitle: "Or install with one command.",
+    quickInstallBody:
+      "The script downloads the latest GitHub release, checks its SHA-256, and installs Volo AI without Gatekeeper prompts on macOS. Run the same command again to update.",
+    quickInstallUnix: "macOS or Linux · Terminal",
+    quickInstallWindows: "Windows · PowerShell",
+    copyCommand: "Copy",
+    copiedCommand: "Copied",
+    macInstallTip:
+      "Tip: the one-command install below sets up Volo AI on macOS without this Gatekeeper prompt.",
+    supportProject: "Support on Ko-fi",
+    openSource: "Open source under the MIT license.",
   },
   vi: {
     metadataTitle: "Volo AI — Chuyển văn bản thành giọng nói trên máy tính",
@@ -490,6 +505,21 @@ export const copy = {
     appleCommandLink: "Hướng dẫn lệnh Gatekeeper của Apple",
     footerText: "Phòng thu giọng nói cục bộ trên máy tính.",
     footerNote: "Dành cho macOS, Windows và Linux.",
+    skipLink: "Chuyển đến nội dung chính",
+    platformCount: "hệ điều hành",
+    needDifferentBuild: "Không tìm thấy bản phù hợp?",
+    quickInstallLabel: "CÀI NHANH",
+    quickInstallTitle: "Hoặc cài bằng một lệnh.",
+    quickInstallBody:
+      "Script tải bản phát hành mới nhất trên GitHub, kiểm tra SHA-256 rồi cài Volo AI, không bị Gatekeeper hỏi trên macOS. Chạy lại đúng lệnh này để cập nhật.",
+    quickInstallUnix: "macOS hoặc Linux · Terminal",
+    quickInstallWindows: "Windows · PowerShell",
+    copyCommand: "Chép",
+    copiedCommand: "Đã chép",
+    macInstallTip:
+      "Mẹo: lệnh cài nhanh ở bên dưới cài Volo AI trên macOS mà không gặp cảnh báo Gatekeeper này.",
+    supportProject: "Ủng hộ trên Ko-fi",
+    openSource: "Mã nguồn mở theo giấy phép MIT.",
   },
 } as const;
 
