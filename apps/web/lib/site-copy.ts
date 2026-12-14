@@ -244,6 +244,151 @@ export const copy = {
     appleCommandLink: "Apple's Gatekeeper command guidance",
     footerText: "A local voice studio for your desktop.",
     footerNote: "Built for macOS, Windows, and Linux.",
+    heroDownloadFor: "Download for {os}",
+    heroOtherSystems: "Other systems",
+    stats: [
+      {
+        "value": "Local",
+        "label": "Text and audio stay on your computer"
+      },
+      {
+        "value": "2",
+        "label": "Speech engines: VieNeu and OmniVoice"
+      },
+      {
+        "value": "EN · VI",
+        "label": "Synthesis and interface languages"
+      },
+      {
+        "value": "MIT",
+        "label": "Open source license"
+      }
+    ],
+    showcaseEyebrow: "INSIDE THE APP",
+    showcaseTitle: "One quiet window for all of it.",
+    showcaseNote: "Illustration of the desktop app.",
+    showcaseTabsLabel: "App views",
+    showcaseSidebar: {
+      "workspace": "WORKSPACE",
+      "system": "SYSTEM",
+      "settings": "Settings",
+      "logs": "Logs"
+    },
+    showcaseViews: [
+      {
+        "id": "synthesize",
+        "tab": "Synthesize",
+        "title": "Type, pick a voice, generate.",
+        "body": "Choose VieNeu or OmniVoice, the language and the speed, then audition the take and export it as WAV or MP3."
+      },
+      {
+        "id": "transcribe",
+        "tab": "Transcribe",
+        "title": "Turn a video into subtitles.",
+        "body": "Paste a public YouTube or Facebook link of up to 60 minutes to get a timestamped .srt file, transcribed locally with Whisper."
+      },
+      {
+        "id": "profiles",
+        "tab": "Voice profiles",
+        "title": "Keep the voices you make.",
+        "body": "Clone a voice from an audio file or describe one in words, then reuse it in any take."
+      },
+      {
+        "id": "history",
+        "tab": "Audio history",
+        "title": "Find every take again.",
+        "body": "Listen to, rename, and search your WAV and MP3 files. They stay on this device until you delete them."
+      }
+    ],
+    mock: {
+      "script": "The quietest tools often do the most important work.",
+      "provider": "PROVIDER",
+      "language": "LANGUAGE",
+      "languageValue": "English",
+      "speed": "SPEED",
+      "voice": "VOICE",
+      "voiceValue": "Auto voice",
+      "generate": "Generate speech",
+      "characters": "52 CH",
+      "export": "Export",
+      "videoLink": "VIDEO LINK",
+      "transcribeAction": "Transcribe video",
+      "srt": [
+        [
+          "00:00:01,200 --> 00:00:04,100",
+          "Welcome back to the channel."
+        ],
+        [
+          "00:00:04,300 --> 00:00:07,900",
+          "Today we are trying something new."
+        ]
+      ],
+      "profiles": [
+        [
+          "My voice",
+          "Clone"
+        ],
+        [
+          "Warm, calm, low pitch",
+          "Design"
+        ],
+        [
+          "VieNeu preset",
+          "Preset"
+        ]
+      ],
+      "history": [
+        [
+          "intro.mp3",
+          "MP3",
+          "00:12"
+        ],
+        [
+          "chapter-01.wav",
+          "WAV",
+          "02:48"
+        ],
+        [
+          "take-03.wav",
+          "WAV",
+          "00:31"
+        ]
+      ]
+    },
+    faqEyebrow: "QUESTIONS",
+    faqTitle: "Good to know before you install.",
+    faq: [
+      {
+        "q": "Do I need an internet connection?",
+        "a": "Only to download the model files during first-run setup, and for Transcribe, which fetches the video you link. After setup, speech generation runs on your computer."
+      },
+      {
+        "q": "Where does my data go?",
+        "a": "Your text, audio, model files, and generated output stay on your computer. Diagnostic reports stay local unless you export one yourself."
+      },
+      {
+        "q": "Which computers can run Volo AI?",
+        "a": "macOS on Apple Silicon, Windows x64, and Linux x64. Linux uses the CPU by default; NVIDIA CUDA support is an optional download in Settings."
+      },
+      {
+        "q": "Which engine should I use?",
+        "a": "VieNeu v3 Turbo is the default on new installs. OmniVoice is an optional download, recommended on Apple Silicon with 16 GB of RAM or more, or an NVIDIA GPU with 8 GB of VRAM or more."
+      },
+      {
+        "q": "How do I update?",
+        "a": "When a newer release is out, Update now in the app downloads and installs it and keeps your models, voices, and audio. Running the one-command install again also updates Volo AI."
+      },
+      {
+        "q": "Can other tools use Volo AI?",
+        "a": "Yes. Volo AI includes a CLI, an MCP server for AI assistants, and an optional REST API on 127.0.0.1 that starts only from Settings."
+      },
+      {
+        "q": "Is Volo AI open source?",
+        "a": "Yes, under the MIT license. The code and every installer are on GitHub."
+      }
+    ],
+    ctaTitle: "Ready to hear your first take?",
+    ctaBody: "Download Volo AI for macOS, Windows, or Linux. Setup downloads the models once, then everything runs on your machine.",
     skipLink: "Skip to main content",
     platformCount: "platforms",
     needDifferentBuild: "Need a different build?",
@@ -505,6 +650,151 @@ export const copy = {
     appleCommandLink: "Hướng dẫn lệnh Gatekeeper của Apple",
     footerText: "Phòng thu giọng nói cục bộ trên máy tính.",
     footerNote: "Dành cho macOS, Windows và Linux.",
+    heroDownloadFor: "Tải cho {os}",
+    heroOtherSystems: "Hệ điều hành khác",
+    stats: [
+      {
+        "value": "Cục bộ",
+        "label": "Văn bản và âm thanh ở lại trên máy bạn"
+      },
+      {
+        "value": "2",
+        "label": "Engine giọng nói: VieNeu và OmniVoice"
+      },
+      {
+        "value": "EN · VI",
+        "label": "Ngôn ngữ tạo giọng và giao diện"
+      },
+      {
+        "value": "MIT",
+        "label": "Giấy phép mã nguồn mở"
+      }
+    ],
+    showcaseEyebrow: "BÊN TRONG ỨNG DỤNG",
+    showcaseTitle: "Mọi việc gói gọn trong một cửa sổ.",
+    showcaseNote: "Hình minh họa giao diện ứng dụng.",
+    showcaseTabsLabel: "Các màn hình của ứng dụng",
+    showcaseSidebar: {
+      "workspace": "KHÔNG GIAN LÀM VIỆC",
+      "system": "HỆ THỐNG",
+      "settings": "Cài đặt",
+      "logs": "Nhật ký"
+    },
+    showcaseViews: [
+      {
+        "id": "synthesize",
+        "tab": "Tổng hợp",
+        "title": "Gõ chữ, chọn giọng, bấm tạo.",
+        "body": "Chọn VieNeu hoặc OmniVoice, ngôn ngữ và tốc độ, nghe thử rồi xuất ra WAV hoặc MP3."
+      },
+      {
+        "id": "transcribe",
+        "tab": "Chép lời",
+        "title": "Biến video thành phụ đề.",
+        "body": "Dán link YouTube hoặc Facebook công khai dài tối đa 60 phút để nhận file .srt có mốc thời gian, chép lời ngay trên máy bằng Whisper."
+      },
+      {
+        "id": "profiles",
+        "tab": "Hồ sơ giọng",
+        "title": "Giữ lại những giọng bạn tạo.",
+        "body": "Clone giọng từ một file âm thanh hoặc mô tả giọng bằng lời, rồi dùng lại cho bất kỳ bản nào."
+      },
+      {
+        "id": "history",
+        "tab": "Lịch sử âm thanh",
+        "title": "Tìm lại mọi bản đã tạo.",
+        "body": "Nghe lại, đổi tên và tìm các file WAV, MP3. Chúng ở trên máy này cho đến khi bạn xóa."
+      }
+    ],
+    mock: {
+      "script": "Những công cụ yên lặng nhất thường làm được nhiều điều quan trọng.",
+      "provider": "PROVIDER",
+      "language": "NGÔN NGỮ",
+      "languageValue": "Tiếng Việt",
+      "speed": "TỐC ĐỘ",
+      "voice": "GIỌNG",
+      "voiceValue": "Giọng tự động",
+      "generate": "Tạo giọng nói",
+      "characters": "66 KÝ TỰ",
+      "export": "Xuất",
+      "videoLink": "LINK VIDEO",
+      "transcribeAction": "Chép lời video",
+      "srt": [
+        [
+          "00:00:01,200 --> 00:00:04,100",
+          "Chào mừng các bạn quay lại kênh."
+        ],
+        [
+          "00:00:04,300 --> 00:00:07,900",
+          "Hôm nay chúng ta thử một điều mới."
+        ]
+      ],
+      "profiles": [
+        [
+          "Giọng của tôi",
+          "Clone"
+        ],
+        [
+          "Giọng nữ ấm, trầm, bình tĩnh",
+          "Design"
+        ],
+        [
+          "Giọng mẫu VieNeu",
+          "Preset"
+        ]
+      ],
+      "history": [
+        [
+          "gioi-thieu.mp3",
+          "MP3",
+          "00:12"
+        ],
+        [
+          "chuong-01.wav",
+          "WAV",
+          "02:48"
+        ],
+        [
+          "ban-thu-03.wav",
+          "WAV",
+          "00:31"
+        ]
+      ]
+    },
+    faqEyebrow: "HỎI ĐÁP",
+    faqTitle: "Những điều nên biết trước khi cài.",
+    faq: [
+      {
+        "q": "Có cần Internet không?",
+        "a": "Chỉ cần khi tải các tệp mô hình ở lần thiết lập đầu tiên, và khi dùng Chép lời để tải video bạn dán link. Sau khi thiết lập, việc tạo giọng nói chạy trên máy bạn."
+      },
+      {
+        "q": "Dữ liệu của tôi đi đâu?",
+        "a": "Văn bản, âm thanh, tệp mô hình và file đã tạo đều ở trên máy bạn. Báo cáo chẩn đoán cũng chỉ nằm trên máy, trừ khi bạn tự xuất ra."
+      },
+      {
+        "q": "Máy nào chạy được Volo AI?",
+        "a": "macOS trên Apple Silicon, Windows x64 và Linux x64. Linux dùng CPU mặc định; hỗ trợ NVIDIA CUDA là gói tải thêm tùy chọn trong Cài đặt."
+      },
+      {
+        "q": "Nên dùng engine nào?",
+        "a": "VieNeu v3 Turbo là mặc định khi cài mới. OmniVoice là gói tải thêm tùy chọn, nên dùng trên Apple Silicon có từ 16 GB RAM, hoặc GPU NVIDIA có từ 8 GB VRAM."
+      },
+      {
+        "q": "Cập nhật như thế nào?",
+        "a": "Khi có bản mới, nút Cập nhật ngay trong ứng dụng sẽ tải và cài bản đó, giữ nguyên mô hình, giọng và âm thanh của bạn. Chạy lại lệnh cài nhanh cũng sẽ cập nhật Volo AI."
+      },
+      {
+        "q": "Công cụ khác có dùng Volo AI được không?",
+        "a": "Được. Volo AI có CLI, máy chủ MCP cho trợ lý AI, và REST API tùy chọn trên 127.0.0.1, chỉ bật khi bạn mở từ Cài đặt."
+      },
+      {
+        "q": "Volo AI có phải mã nguồn mở không?",
+        "a": "Có, theo giấy phép MIT. Mã nguồn và mọi bộ cài đều ở trên GitHub."
+      }
+    ],
+    ctaTitle: "Sẵn sàng nghe bản đầu tiên?",
+    ctaBody: "Tải Volo AI cho macOS, Windows hoặc Linux. Lần thiết lập đầu sẽ tải mô hình, sau đó mọi thứ chạy trên máy bạn.",
     skipLink: "Chuyển đến nội dung chính",
     platformCount: "hệ điều hành",
     needDifferentBuild: "Không tìm thấy bản phù hợp?",
