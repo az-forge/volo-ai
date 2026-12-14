@@ -17,7 +17,7 @@
       "source": "asta-nguyen/agent-devkit",
       "sourceType": "github",
       "skillPath": "skills/document-wiki/SKILL.md",
-      "computedHash": "9275fed6d35270414371ba7e74f9f5063e2359c7fc8d6dbf461723048e91785c"
+      "computedHash": "4f5e947eb6999ecc54acf4f7509badccc83494477f6e41c7f094e79533e84930"
     },
     "estimate-feature": {
       "source": "asta-nguyen/agent-devkit",
@@ -29,7 +29,7 @@
       "source": "asta-nguyen/agent-devkit",
       "sourceType": "github",
       "skillPath": "skills/implement-task/SKILL.md",
-      "computedHash": "b3946f2259ca4829c01d10ba3090ee11c2bf3fdcfc619f0f9f4278ba8b28eba6"
+      "computedHash": "d399fbf97672407c8081b4908f57dbb0f7ac132443aba5968dbaebdaf37cf687"
     },
     "lean-audit": {
       "source": "asta-nguyen/agent-devkit",
@@ -47,19 +47,19 @@
       "source": "asta-nguyen/agent-devkit",
       "sourceType": "github",
       "skillPath": "skills/plan-feature/SKILL.md",
-      "computedHash": "8f1b277f09a8c513906cbd9dae816701cbbd37d25f2b9c1abd26fb672878d181"
+      "computedHash": "20fa69fd2fea7781272f0f9312a2caf96b6489779557e8403e4c770eab97a811"
     },
     "read-codebase-context": {
       "source": "asta-nguyen/agent-devkit",
       "sourceType": "github",
       "skillPath": "skills/read-codebase-context/SKILL.md",
-      "computedHash": "1853206321244d06ab101027d97b2c336e868264b5c824fa04813ea9c1f77c22"
+      "computedHash": "cc00f33065a5e3e1610b257e606f9926160c02e15b650745f0bccfb83c05cbb4"
     },
     "review-and-verify": {
       "source": "asta-nguyen/agent-devkit",
       "sourceType": "github",
       "skillPath": "skills/review-and-verify/SKILL.md",
-      "computedHash": "26e76036e31f3ff053e4f280961bbc1e99d42750958c92eaffaa9dc0d59ebd95"
+      "computedHash": "fa576793774cba37b9abc3bab1e10f31f8832fde79c1cb55ecd892b829a716ab"
     },
     "setup-codebase": {
       "source": "asta-nguyen/agent-devkit",
@@ -89,7 +89,7 @@
       "source": "asta-nguyen/agent-devkit",
       "sourceType": "github",
       "skillPath": "skills/using-devkit/SKILL.md",
-      "computedHash": "62d7a672f770e379d4a7fd91a41d71f72627054ab83df51e608c44d55e00e046"
+      "computedHash": "f1bef02f0d5767520542af3b94ab92fdbede23f530682a8368a6c9536ab1b0df"
     }
   }
 }

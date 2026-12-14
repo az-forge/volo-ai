@@ -316,7 +316,12 @@ The release also publishes curl installers. `install.sh` downloads the macOS
 `Volo AI.app` in `~/Applications`; on Linux it installs the AppImage under
 `~/.local/share/volo-ai` with a `volo-ai` symlink and desktop entry.
 `install.ps1` runs the Windows NSIS installer silently. Both read `latest.json`,
-which records the version and each target's URL and SHA-256. `curl` downloads
+which records the version and each target's URL and SHA-256, and print
+check/download/verify/install phases: `install.sh` shows a live percentage
+through `curl --progress-bar` when the download size is known, and
+`install.ps1` prefers `curl.exe --progress-bar`, falling back to
+`Invoke-WebRequest`'s standard PowerShell progress; a failed download aborts
+before the checksum. `curl` downloads
 are not quarantined, so macOS does not show Gatekeeper's unidentified-developer
 prompt.
 Linux installers bundle CPU-only PyTorch; the optional CUDA sidecar downloads

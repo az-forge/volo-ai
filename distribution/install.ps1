@@ -20,6 +20,8 @@ function Fail($message) {
     exit 1
 }
 
+Write-Host "Checking the latest release ..."
+
 # The release names its installers in latest.json so the installer never
 # guesses a version number.
 $manifestUrl = "$releases/latest.json"
@@ -36,13 +38,30 @@ $temp = Join-Path $env:TEMP "volo-ai-install-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Force $temp | Out-Null
 try {
     $installer = Join-Path $temp "volo-ai-installer.exe"
-    Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
+    Write-Host "Downloading Volo AI $($manifest.version) for $target ..."
+    # curl.exe renders a live percentage bar; it is built into modern Windows
+    # and matched as an Application so the PowerShell `curl` alias cannot shadow it.
+    $curl = Get-Command "curl.exe" -CommandType Application -ErrorAction SilentlyContinue
+    if ($curl) {
+        & $curl.Source -fSL --progress-bar -o $installer -- $url
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $installer)) { Fail "download failed" }
+    } else {
+        $savedProgress = $ProgressPreference
+        $ProgressPreference = "Continue"
+        try {
+            Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
+        } finally {
+            $ProgressPreference = $savedProgress
+        }
+    }
+    Write-Host "Verifying the download ..."
     $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actual -ne $sha) { Fail "sha256 mismatch: expected $sha, got $actual" }
 
     if (Get-Process -Name "volo-ai-desktop" -ErrorAction SilentlyContinue) {
         Fail "quit Volo AI before installing the update"
     }
+    Write-Host "Installing Volo AI $($manifest.version) ..."
     $process = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
     if ($process.ExitCode -ne 0) { Fail "installer exited with code $($process.ExitCode)" }
 

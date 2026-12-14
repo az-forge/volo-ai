@@ -52,7 +52,8 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-curl -fsSL "$releases/latest.json" -o "$tmp/latest.json" || fail "cannot reach $releases"
+say "Checking the latest release ..."
+curl -fsSL -o "$tmp/latest.json" -- "$releases/latest.json" || fail "cannot reach $releases"
 flat=$(tr -d '\n ' < "$tmp/latest.json")
 entry=$(printf '%s' "$flat" | sed -n "s/.*\"$target\":{\([^}]*\)}.*/\1/p")
 url=$(printf '%s' "$entry" | sed -n 's/.*"url":"\([^"]*\)".*/\1/p')
@@ -61,9 +62,11 @@ version=$(printf '%s' "$flat" | sed -n 's/^{"version":"\([^"]*\)".*/\1/p')
 [ -n "$url" ] && [ -n "$want" ] || fail "the release has no $target build"
 
 name=$(printf '%s' "$url" | sed 's|.*/||')
-say "Installing Volo AI ${version:-} for $target ..."
-curl -fsSL "$url" -o "$tmp/$name" || fail "download failed"
+say "Downloading Volo AI ${version:-} for $target ..."
+curl -fSL --progress-bar -o "$tmp/$name" -- "$url" || fail "download failed"
+say "Verifying the download ..."
 [ "$(sha256 "$tmp/$name")" = "$want" ] || fail "download is damaged (checksum mismatch); try again"
+say "Installing Volo AI ${version:-} ..."
 
 if [ "$os" = macos ]; then
   apps=${VOLO_AI_APP_DIR:-$HOME/Applications}
