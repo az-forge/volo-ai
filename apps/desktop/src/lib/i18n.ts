@@ -420,11 +420,13 @@ const resources = {
         section: "APP UPDATES",
         title: "App updates",
         description:
-          "Volo AI checks for a newer stable release at startup, at most once a day. When one is out, click Update now and Volo AI downloads it, installs it and reopens. Nothing downloads until you click.",
+          "Volo AI checks for a newer stable release each time it opens and every 6 hours while it runs. When one is out, it shows in the sidebar and at the top of the window; click Update now and Volo AI downloads it, installs it and reopens. Nothing downloads until you click.",
         checkNow: "Check for updates",
         checking: "Checking…",
         current: "Volo AI is up to date.",
         unavailable: "Could not check for updates. Try again.",
+        sidebarLabel: "UPDATE",
+        sidebarTitle: "Version {{version}} is ready",
         bannerTitle: "Version {{version}} is available.",
         bannerDescription:
           "Click Update now and Volo AI downloads it, installs it and reopens on the new version. Your models, voices and audio stay in place.",
@@ -1020,11 +1022,13 @@ const resources = {
         section: "CẬP NHẬT ỨNG DỤNG",
         title: "Cập nhật ứng dụng",
         description:
-          "Volo AI kiểm tra bản phát hành ổn định mới khi khởi động, tối đa mỗi ngày một lần. Khi có bản mới, bấm Cập nhật ngay là Volo AI tự tải, tự cài rồi mở lại. Ứng dụng chỉ tải khi bạn bấm.",
+          "Volo AI kiểm tra bản phát hành ổn định mới mỗi lần mở và cứ 6 giờ một lần khi đang chạy. Khi có bản mới, thông báo hiện ở thanh bên và đầu cửa sổ; bấm Cập nhật ngay là Volo AI tự tải, tự cài rồi mở lại. Ứng dụng chỉ tải khi bạn bấm.",
         checkNow: "Kiểm tra cập nhật",
         checking: "Đang kiểm tra…",
         current: "Volo AI đã là bản mới nhất.",
         unavailable: "Không thể kiểm tra cập nhật. Hãy thử lại.",
+        sidebarLabel: "CẬP NHẬT",
+        sidebarTitle: "Đã có bản {{version}}",
         bannerTitle: "Đã có phiên bản {{version}}.",
         bannerDescription:
           "Bấm Cập nhật ngay, Volo AI sẽ tự tải, tự cài rồi mở lại bằng bản mới. Model, giọng và âm thanh của bạn vẫn giữ nguyên.",
@@ -1604,6 +1608,8 @@ export function createUiCopy(t: TFunction) {
     updateChecking: t("update.checking"),
     updateCurrent: t("update.current"),
     updateUnavailable: t("update.unavailable"),
+    updateSidebarLabel: t("update.sidebarLabel"),
+    updateSidebarTitle: (version: string) => t("update.sidebarTitle", { version }),
     updateBannerTitle: (version: string) => t("update.bannerTitle", { version }),
     updateBannerDescription: t("update.bannerDescription"),
     updateInstallNow: t("update.installNow"),
