@@ -15,12 +15,15 @@ transfer, automatic rewriting, new emotion tokens or audio overlays.
 
 - Verify the real desktop `audio.cpp` path before building the picker. A
   successful ONNX experiment in VieNeu-TTS is not evidence for this runtime.
-- Show one compact **Biểu cảm / Emotions** popover beside the script controls
-  only for VieNeu. Show three keyboard-accessible choices with localized labels,
-  literal tags and an experimental note. Do not advertise separate laugh styles.
-- Insert the chosen emoji at the saved caret, replacing only selected text.
-  Return focus and the caret just after the inserted sequence. Closing without
-  choosing leaves the script untouched. Support typing and paste equally.
+- Show a compact, always-visible **Biểu cảm / Emotions** row above the script
+  editor only for VieNeu: three text buttons showing the literal emoji and a
+  localized label, brief localized copy/paste guidance and an experimental
+  note. Do not advertise separate laugh styles.
+- Activating a cue button copies the exact canonical emoji (joiners and
+  variation selectors included) to the clipboard; the user pastes it at their
+  chosen insertion point. The draft is never modified or refocused, and a
+  small success confirmation appears only after a successful clipboard write.
+  Support typing and paste equally.
 - Convert only the outgoing VieNeu `synthesize.text` field. Preserve the
   editor, copy action and session take text. OmniVoice receives the original
   text. The same rules apply to render buttons and Cmd/Ctrl+Enter.

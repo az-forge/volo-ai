@@ -242,7 +242,8 @@ const resources = {
         sampleStory: "Story narration",
         sampleConversation: "Natural dialogue",
         emotionCues: "Emotions",
-        emotionCuesNote: "Experimental — VieNeu may ignore cues.",
+        emotionCuesHint:
+          "Click a cue to copy it, then paste it in the script. Experimental — VieNeu may ignore cues.",
         emotionLaugh: "Laugh",
         emotionSigh: "Sigh",
         emotionClearThroat: "Clear throat",
@@ -852,7 +853,8 @@ const resources = {
         sampleStory: "Đọc truyện trầm ấm",
         sampleConversation: "Hội thoại tự nhiên",
         emotionCues: "Biểu cảm",
-        emotionCuesNote: "Thử nghiệm — VieNeu có thể bỏ qua dấu hiệu.",
+        emotionCuesHint:
+          "Nhấn để sao chép dấu hiệu, rồi dán vào văn bản. Thử nghiệm — VieNeu có thể bỏ qua.",
         emotionLaugh: "Cười",
         emotionSigh: "Thở dài",
         emotionClearThroat: "Hắng giọng",
@@ -1457,7 +1459,7 @@ export function createUiCopy(t: TFunction) {
     copied: t("workspace.copied"),
     sampleScripts: t("workspace.sampleScripts"),
     emotionCues: t("workspace.emotionCues"),
-    emotionCuesNote: t("workspace.emotionCuesNote"),
+    emotionCuesHint: t("workspace.emotionCuesHint"),
     emotionLaugh: t("workspace.emotionLaugh"),
     emotionSigh: t("workspace.emotionSigh"),
     emotionClearThroat: t("workspace.emotionClearThroat"),

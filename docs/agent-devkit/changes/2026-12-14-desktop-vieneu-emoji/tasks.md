@@ -15,19 +15,19 @@ outgoing VieNeu `synthesize.text` field. Preserve editor and session take text.
 ## Impact map
 
 - Entry: `apps/desktop/src/components/views/WorkspaceView.tsx::WorkspaceView` and `apps/desktop/src/App.tsx::synthesize`.
-- Flow: controlled textarea → `onTextChange` → `App.synthesize` (also used by Render, shortcuts and the command palette) → `synthesisMutation.mutateAsync` → sidecar → `VieNeuProvider._synthesize` → `phonemize_text_with_emotions` → `audiocpp_cli --text`. After success, the sidecar records the original request through `_record_audio_history`.
-- State changes: draft, selection and session takes remain in the UI. `src/tts_mcp/desktop.py::_record_audio_history` stores `request["text"]` in SQLite; with the proposed request mapping, the Audio History title and search in `apps/desktop/src/components/views/AudioHistoryView.tsx` would use literal tags rather than emoji. No migration is planned.
-- External effects: existing local audio generation, history metadata writes and WAV/MP3 export; no new network calls.
+- Flow: VieNeu cue button → `navigator.clipboard.writeText` → user pastes into the controlled textarea. Render, shortcuts and the command palette call `App.synthesize` → `synthesisMutation.mutateAsync` → sidecar → `VieNeuProvider._synthesize` → `phonemize_text_with_emotions` → `audiocpp_cli --text`.
+- State changes: copying a cue does not edit the draft or the selection. Session takes retain the draft. `src/tts_mcp/desktop.py::_record_audio_history` stores `request["text"]` in SQLite; Audio History titles and search use the converted tags.
+- External effects: clipboard write, existing local audio generation, history metadata writes and WAV/MP3 export; no new network calls.
 - Change candidates: desktop `app-helpers.ts`, `App.tsx`, `WorkspaceView.tsx`, `i18n.ts`, helper tests, provider and UI wiki pages.
 - Verification: real CLI listening gate, Node helper tests, desktop smoke checks and repository commands below.
-- Verified at: 1a57c4eb92ef42b52412f312f7e6b64225bbc1a5
+- Verified at: 4c85393faa36fc7fa937a11889dfef302856049f
 
 ## Review Focus
 
 - Partial emoji sequences must not trigger a sigh (design: Edge cases) → Task 2 `fragment`.
 - Adjacent repeated cues must survive without duplicated spaces (design: Edge cases) → Task 2 `adjacent`.
 - Switching engines after a render must not leak converted tags (design: Behavior) → Task 3 `switch`.
-- Menu focus must not move an insertion to the end (design: Behavior) → Task 4 `caret`.
+- Copying a cue must not edit the script or move its selection (design: Behavior) → Task 4 `paste`.
 - A failed render must not corrupt a draft (design: Edge cases) → Task 4 `failed render`.
 
 ## Tasks
@@ -73,18 +73,18 @@ Verify: `switch`: paste `Ơ 😂 thật à?`, render in VieNeu, then OmniVoice. 
 Progress: done
 Result: BrowserOS against the desktop UI and an isolated local sidecar bridge captured `Ơ [cười] thật à?` for VieNeu, including an identical request from a manual `[cười]` draft. Switching to OmniVoice kept `Ơ 😂 thật à?` in the draft and dispatched the original emoji. The packaged OmniVoice QA binary failed on `kernels` package data; the same request through the source sidecar rendered a WAV and an emoji-preserving take. The UI copy action and VieNeu session takes retained the original, and Audio History displayed the submitted tags as decided. A plain draft dispatched unchanged and the existing blank-input validation produced no take. See [handoff](handoff.md) for the pending listening comparison.
 
-### Task 4 — Add the localized editor picker
+### Task 4 — Add the localized cue buttons
 
 Files: `apps/desktop/src/components/views/WorkspaceView.tsx::WorkspaceView`, `apps/desktop/src/lib/i18n.ts::resources`, `apps/desktop/src/lib/i18n.ts::createUiCopy`.
 
-Interfaces: Reuse the Sample scripts `MenuPrimitive`, existing button, tooltip, controlled `Textarea` and `onTextChange`. Keep keyboard access and accessible names.
+Interfaces: Existing `Button`, `navigator.clipboard`, localized labels and a `role="status"` confirmation. The controlled `Textarea`/`onTextChange` stay untouched — no caret, selection or focus handling.
 
-Change: Show the three canonical entries for VieNeu only. Remember selection before focus leaves the textarea and restore it after the controlled update and menu close. Use DOM selection offsets, not displayed glyph counts.
+Change: Show the three canonical entries for VieNeu only as an always-visible row of text buttons above the script editor, with a brief localized copy/paste hint and experimental note. Activation copies the exact canonical emoji (joiners and variation selectors included) — no labels, spaces or tags — and never modifies or refocuses the draft; show a small success status only after a successful clipboard write (D2).
 
-Verify: `caret`: insert at start, middle, end, after 😮‍💨 and over selected words by mouse and keyboard. Type another character immediately; it follows the inserted emoji. Escape changes nothing. Test Vietnamese and English UI, narrow window, provider switch, Render and Cmd/Ctrl+Enter. `failed render`: cancel or trigger an existing validation error; original draft remains editable and no false success appears.
+Verify: `paste`: activate each button by mouse and keyboard; the clipboard holds exactly the canonical emoji, the draft and its caret are untouched, and pasting the clipboard text at any position converts correctly via Task 2. Confirmation appears only on success and clears. Test Vietnamese and English UI, narrow-window wrap, provider switch, Render and Cmd/Ctrl+Enter. `failed render`: cancel or trigger an existing validation error; original draft remains editable and no false success appears.
 
 Progress: done
-Result: BrowserOS confirmed mouse insertion and immediate typing at the start, middle, end, after a joined sigh, over selected words, and over an identical emoji. A selection from the previous draft was not reused after loading a Sample script. Keyboard navigation, Enter, Escape, and editor focus restoration worked. The picker fit the 768 px viewport, showed localized English/Vietnamese menu items, and disappeared on OmniVoice without changing the draft. The Render button and Cmd/Ctrl+Enter reached synthesis. Empty input and a missing reference file showed the existing errors without adding a take; the emoji draft remained editable.
+Result: BrowserOS verified all three literal emoji with mouse and Enter using the isolated clipboard bridge; no label, space, or native tag was copied. Copy left the draft and selection offsets intact. The success notice cleared and a denied write did not show success. At 768×750 the row was above the textarea and transport without horizontal overflow. English/Vietnamese labels appeared and OmniVoice hid the row. Pasting the joined sigh after `Anh` preserved the emoji in the editor and rendered via Ctrl+Enter with `[thở dài]` in the VieNeu request. Render with a missing file reference kept the emoji draft editable and did not add a take. See [handoff](handoff.md) for the earlier picker evidence.
 
 ### Task 5 — Verify desktop output and document shipped behavior
 

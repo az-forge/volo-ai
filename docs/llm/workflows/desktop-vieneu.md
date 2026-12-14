@@ -28,15 +28,16 @@ Evidence: `apps/desktop/src/App.tsx`
 
 ### DVP-desktop-emotion-cues
 
-Desktop Synthesize SHALL expose a VieNeu-only picker for laugh, sigh and
-throat clear and convert supported emoji only in the outgoing VieNeu request,
-preserving the original script and session take.
+Desktop Synthesize SHALL expose VieNeu-only cue buttons that copy the
+canonical laugh, sigh and throat-clear emoji to the clipboard and convert
+supported emoji only in the outgoing VieNeu request, preserving the original
+script and session take.
 
-#### Scenario: insert and render
+#### Scenario: copy and render
 
-- GIVEN VieNeu is selected and the caret is inside the script
-- WHEN the user inserts a cue and renders
-- THEN the picker replaces only the current selection or inserts at the caret, and the editor retains the emoji
+- GIVEN VieNeu is selected
+- WHEN the user activates a cue button, pastes the emoji into the script and renders
+- THEN the button copies exactly the canonical emoji without modifying or refocusing the draft, confirms only on a successful write
 - AND 😂, 🤣, 😆 and 🤭 map to `[cười]`, 😮‍💨 to `[thở dài]` and 🗣 with or without the emoji selector to `[hắng giọng]`
 - AND existing manual tags and unrelated emoji are not rewritten
 
@@ -44,7 +45,7 @@ preserving the original script and session take.
 
 - GIVEN a draft containing emoji
 - WHEN the user selects OmniVoice and renders
-- THEN the picker is hidden and the original text is sent unchanged
+- THEN the cue buttons are hidden and the original text is sent unchanged
 
 Evidence: `apps/desktop/src/components/views/WorkspaceView.tsx`, `apps/desktop/src/App.tsx`, `apps/desktop/src/lib/app-helpers.ts`, `apps/desktop/tests/app-helpers.test.ts`
 

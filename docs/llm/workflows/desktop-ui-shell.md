@@ -33,16 +33,21 @@ during IME composition.
 
 ## Script editor controls
 
-With VieNeu selected, **Emotions** (**Biểu cảm** in Vietnamese) opens the
-keyboard-accessible menu beside Sample scripts. The menu shows laugh (😂),
-sigh (😮‍💨), and clear throat (🗣️) with their VieNeu tags and an experimental
-notice. Choosing a cue inserts the emoji at the caret or replaces the selected
-text. Focus returns to the editor so typing resumes after the complete emoji.
-Escape or an outside click dismisses the menu without changing the draft.
+With VieNeu selected, an always-visible row above the script editor shows
+three cue buttons with their literal characters — 😂 Cười/Laugh,
+😮‍💨 Thở dài/Sigh and 🗣️ Hắng giọng/Clear throat. Each accessible name is the
+localized copy action plus the cue label, and a localized hint explains that
+activating copies the cue for pasting into the script and that cues are
+experimental (the model may ignore them).
 
-Typing or pasting the same emoji works without the menu. The draft, Copy
-action, and session take retain the original text. Render and the render
-shortcut both use the [VieNeu request conversion](desktop-vieneu.md#dvp-desktop-emotion-cues).
+Activating a button writes exactly the canonical emoji — joiners and
+variation selectors included, with no label, spaces or tags — to the
+clipboard; the draft, its caret and its focus are never touched. A
+`role="status"` confirmation shows the copied emoji briefly after a
+successful write and nothing on failure. Typing or pasting the same emoji
+works without the buttons. The draft, Copy action, and session take retain
+the original text. Render and the render shortcut both use the
+[VieNeu request conversion](desktop-vieneu.md#dvp-desktop-emotion-cues).
 
 ## Command palette
 
