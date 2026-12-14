@@ -206,6 +206,7 @@ function WorkspaceView({
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
   const estSeconds = estimateSpeechSeconds(text, provider, speed);
   const [copiedText, setCopiedText] = useState(false);
+  const [copiedCue, setCopiedCue] = useState<string | null>(null);
 
   const handleCopyText = async () => {
     if (!text) return;
@@ -213,6 +214,22 @@ function WorkspaceView({
       await navigator.clipboard.writeText(text);
       setCopiedText(true);
       setTimeout(() => setCopiedText(false), 2000);
+    } catch {}
+  };
+
+  const emotionCues = [
+    { emoji: "😂", label: copy.emotionLaugh },
+    { emoji: "😮‍💨", label: copy.emotionSigh },
+    { emoji: "🗣️", label: copy.emotionClearThroat },
+  ] as const;
+
+  // The cue buttons copy the exact canonical emoji (joiners and variation
+  // selectors included); the user pastes it at their chosen insertion point.
+  const copyEmotionCue = async (emoji: string) => {
+    try {
+      await navigator.clipboard.writeText(emoji);
+      setCopiedCue(emoji);
+      setTimeout(() => setCopiedCue(null), 2000);
     } catch {}
   };
 
@@ -336,6 +353,34 @@ function WorkspaceView({
             </div>
           </CardHeader>
           <CardContent className="p-0">
+            {!isOmniVoice && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-(--border) px-6 py-2.5">
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  role="group"
+                  aria-label={copy.emotionCues}
+                >
+                  {emotionCues.map((cue) => (
+                    <Button
+                      key={cue.emoji}
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 gap-1 px-2 text-xs text-(--secondary-foreground) hover:text-(--foreground)"
+                      aria-label={`${copy.copyScript}: ${cue.label}`}
+                      onClick={() => copyEmotionCue(cue.emoji)}
+                    >
+                      {cue.emoji} {cue.label}
+                    </Button>
+                  ))}
+                </div>
+                <span className="text-xs text-(--muted-foreground)">{copy.emotionCuesHint}</span>
+                {copiedCue && (
+                  <span role="status" className="text-xs text-(--success)">
+                    {copiedCue} {copy.copied}
+                  </span>
+                )}
+              </div>
+            )}
             <Textarea
               aria-label={copy.untitledSpeech}
               value={text}

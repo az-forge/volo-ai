@@ -140,3 +140,114 @@ export function withErrorDetail(message: string, detail: string | undefined): st
   const trimmed = detail?.trim();
   return trimmed ? `${message} (${trimmed})` : message;
 }
+
+const EMOTION_CUE_TAGS: Readonly<Record<string, string>> = {
+  "😂": "[cười]", // 😂
+  "🤣": "[cười]", // 🤣
+  "😆": "[cười]", // 😆
+  "🤭": "[cười]", // 🤭
+  "😮‍💨": "[thở dài]", // 😮 + ZWJ + 💨
+  "🗣": "[hắng giọng]", // 🗣 (VS16 optional)
+};
+const EMOTION_CUE_KEYS = Object.keys(EMOTION_CUE_TAGS);
+
+// A generated tag attaches to following Unicode punctuation like any word,
+// except when the punctuation opens a recognized manual cue tag — the two
+// tags still get their separating space (`😂[cười]` → `[cười] [cười]`).
+const MANUAL_CUE_TAGS = [...new Set(Object.values(EMOTION_CUE_TAGS))];
+const PUNCTUATION_RE = /\p{P}/u;
+
+const VARIATION_SELECTOR_16 = 0xfe0f;
+const ZERO_WIDTH_JOINER = 0x200d;
+const TAG_CHAR_START = 0xe0020; // first flag-tag character U+E0020
+const TAG_CHAR_END = 0xe007f; // U+E007F
+const MARK_RE = /\p{M}/u; // combining marks, keycap, variation selectors
+const EMOJI_MODIFIER_RE = /\p{Emoji_Modifier}/u; // skin-tone modifiers
+const EXTENDED_PICTOGRAPHIC_RE = /\p{Extended_Pictographic}/u;
+const SPACE_END_RE = /\s$/;
+const SPACE_START_RE = /^\s/;
+
+// UAX #29: a ZWJ joins the emoji into the previous cluster only when an
+// Extended_Pictographic precedes it, optionally through cluster-extending
+// characters (marks, variation selectors, flag-tag characters, modifiers).
+function precededByJoiner(text: string, index: number): boolean {
+  if (text.charCodeAt(index - 1) !== ZERO_WIDTH_JOINER) return false;
+  for (let back = index - 2; back >= 0; back -= 1) {
+    let cp = text.charCodeAt(back);
+    if (cp >= 0xdc00 && cp <= 0xdfff && back > 0) {
+      back -= 1; // landed on a trail surrogate — read the pair from its lead
+      cp = text.codePointAt(back) as number;
+    }
+    const char = String.fromCodePoint(cp);
+    if (
+      MARK_RE.test(char) ||
+      EMOJI_MODIFIER_RE.test(char) ||
+      (cp >= TAG_CHAR_START && cp <= TAG_CHAR_END)
+    ) {
+      continue;
+    }
+    return EXTENDED_PICTOGRAPHIC_RE.test(char);
+  }
+  return false;
+}
+
+// Match a supported emoji only as a whole grapheme cluster: the scan avoids
+// Intl.Segmenter (absent on older Tauri WebViews) but still rejects matches
+// that continue into a ZWJ join, a combining mark (keycap, other variation
+// selectors) or flag-tag characters — the pieces that extend a cluster.
+// A trailing VS16 is part of the emoji and consumed with it.
+function matchEmotionCue(text: string, index: number): { tag: string; length: number } | null {
+  if (precededByJoiner(text, index)) return null;
+  for (const emoji of EMOTION_CUE_KEYS) {
+    if (!text.startsWith(emoji, index)) continue;
+    let end = index + emoji.length;
+    while (text.charCodeAt(end) === VARIATION_SELECTOR_16) end += 1;
+    const next = text.codePointAt(end);
+    if (next === undefined) return { tag: EMOTION_CUE_TAGS[emoji], length: end - index };
+    const char = String.fromCodePoint(next);
+    if (
+      next === ZERO_WIDTH_JOINER ||
+      (next >= TAG_CHAR_START && next <= TAG_CHAR_END) ||
+      MARK_RE.test(char) ||
+      EMOJI_MODIFIER_RE.test(char)
+    ) {
+      return null;
+    }
+    return { tag: EMOTION_CUE_TAGS[emoji], length: end - index };
+  }
+  return null;
+}
+
+/**
+ * Convert supported inline emoji cues to VieNeu `[tag]` markers. Generated
+ * tags are separated from adjacent words or tags by a single space, but
+ * attach to following Unicode punctuation like ordinary words — except when
+ * it opens a recognized manual cue tag. Existing whitespace, newlines and
+ * other emoji pass through unchanged, which also makes the transform
+ * idempotent.
+ */
+export function resolveEmotionCues(text: string): string {
+  let out = "";
+  let changed = false;
+  let index = 0;
+  while (index < text.length) {
+    const cue = matchEmotionCue(text, index);
+    if (!cue) {
+      out += text[index];
+      index += 1;
+      continue;
+    }
+    changed = true;
+    if (out && !SPACE_END_RE.test(out)) out += " ";
+    out += cue.tag;
+    index += cue.length;
+    if (index < text.length) {
+      const next = String.fromCodePoint(text.codePointAt(index) as number);
+      const manualTagAhead = MANUAL_CUE_TAGS.some((tag) => text.startsWith(tag, index));
+      if (!SPACE_START_RE.test(next) && (manualTagAhead || !PUNCTUATION_RE.test(next))) {
+        out += " ";
+      }
+    }
+  }
+  return changed ? out : text;
+}

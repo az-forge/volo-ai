@@ -26,6 +26,29 @@ The desktop UI SHALL store a provider choice on the first sidecar status when no
 
 Evidence: `apps/desktop/src/App.tsx`
 
+### DVP-desktop-emotion-cues
+
+Desktop Synthesize SHALL expose VieNeu-only cue buttons that copy the
+canonical laugh, sigh and throat-clear emoji to the clipboard and convert
+supported emoji only in the outgoing VieNeu request, preserving the original
+script and session take.
+
+#### Scenario: copy and render
+
+- GIVEN VieNeu is selected
+- WHEN the user activates a cue button, pastes the emoji into the script and renders
+- THEN the button copies exactly the canonical emoji without modifying or refocusing the draft, confirms only on a successful write
+- AND 😂, 🤣, 😆 and 🤭 map to `[cười]`, 😮‍💨 to `[thở dài]` and 🗣 with or without the emoji selector to `[hắng giọng]`
+- AND existing manual tags and unrelated emoji are not rewritten
+
+#### Scenario: change provider
+
+- GIVEN a draft containing emoji
+- WHEN the user selects OmniVoice and renders
+- THEN the cue buttons are hidden and the original text is sent unchanged
+
+Evidence: `apps/desktop/src/components/views/WorkspaceView.tsx`, `apps/desktop/src/App.tsx`, `apps/desktop/src/lib/app-helpers.ts`, `apps/desktop/tests/app-helpers.test.ts`
+
 ### DVP-omnivoice-fit
 
 The desktop setup screen SHALL show OmniVoice's download size with a fit label combining the sidecar hardware snapshot with the reported OmniVoice compute backend — recommended only on Apple Silicon with at least 16 GB RAM while OmniVoice reports `mps`, or on an NVIDIA GPU with at least 8 GB VRAM while OmniVoice reports `cuda` or `cuda:N` — not recommended on other probed hardware or backends, and absent when the probe failed, without blocking OmniVoice on any hardware.
@@ -409,6 +432,11 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
    sends only values changed from those defaults in `vieneu_config`, and the
    sidecar validates the whitelist before adding VieNeu `--request-option`
    arguments.
+6. The desktop editor maps supported emoji from the picker, typing, or paste
+   to native VieNeu tags on the outgoing request only. This works with presets,
+   saved Clone profiles, and one-off reference files, for either WAV or MP3.
+   Cues are experimental: VieNeu may ignore them, and a cue on its own is not
+   guaranteed to produce an audible sound.
 
 ## State changes
 
@@ -428,6 +456,9 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
   source audio content hash.
 - Generated files are stored below the configured data directory's `outputs`.
   Selecting one-off reference audio does not add a profile.
+- The draft, Copy action, and session take retain the original emoji. Audio
+  History stores the successful request's text, so its titles and search use
+  the converted tags rather than the emoji for those VieNeu renders.
 
 ## Side effects
 

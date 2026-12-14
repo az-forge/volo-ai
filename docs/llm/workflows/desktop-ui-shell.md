@@ -31,6 +31,24 @@ keeps state, queries, mutations, and sidecar orchestration.
 Shortcuts are ignored while a modal dialog or the command palette is open, and
 during IME composition.
 
+## Script editor controls
+
+With VieNeu selected, an always-visible row above the script editor shows
+three cue buttons with their literal characters — 😂 Cười/Laugh,
+😮‍💨 Thở dài/Sigh and 🗣️ Hắng giọng/Clear throat. Each accessible name is the
+localized copy action plus the cue label, and a localized hint explains that
+activating copies the cue for pasting into the script and that cues are
+experimental (the model may ignore them).
+
+Activating a button writes exactly the canonical emoji — joiners and
+variation selectors included, with no label, spaces or tags — to the
+clipboard; the draft, its caret and its focus are never touched. A
+`role="status"` confirmation shows the copied emoji briefly after a
+successful write and nothing on failure. Typing or pasting the same emoji
+works without the buttons. The draft, Copy action, and session take retain
+the original text. Render and the render shortcut both use the
+[VieNeu request conversion](desktop-vieneu.md#dvp-desktop-emotion-cues).
+
 ## Command palette
 
 The palette is a Base UI dialog with a search input and two groups: Navigate
@@ -111,5 +129,7 @@ stays visible while a long script scrolls.
 - `apps/desktop/src/components/ui/collapsible.tsx`
 - `apps/desktop/src/components/ui/tooltip.tsx`
 - `apps/desktop/src/components/ui/kbd.tsx`
+- `apps/desktop/src/components/views/WorkspaceView.tsx`
+- `apps/desktop/src/lib/i18n.ts`
 - `apps/desktop/src/lib/theme.ts`
 - `apps/desktop/src/styles.css`
