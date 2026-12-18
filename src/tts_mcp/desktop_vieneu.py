@@ -78,6 +78,37 @@ def _target_triple() -> str | None:
     return None
 
 
+APP_NAME = "Volo AI"
+
+
+def _installed_app_audio_cpp_candidates() -> list[Path]:
+    """Return where an installed Volo AI app keeps its bundled audio.cpp CLI.
+
+    A standalone ``tts mcp`` process (started by an MCP client) is not frozen,
+    so it cannot find the CLI beside its own executable. These are the release
+    install locations for each OS, then any ``audiocpp_cli`` on PATH.
+    """
+    target = _target_triple()
+    candidates: list[Path] = []
+    if target:
+        name = f"audiocpp-cli-{target}{'.exe' if target.endswith('windows-msvc') else ''}"
+        if sys.platform == "darwin":
+            for apps in (Path.home() / "Applications", Path("/Applications")):
+                candidates.append(apps / f"{APP_NAME}.app/Contents/Resources/sidecar" / name)
+        elif sys.platform == "win32":
+            for env in ("LOCALAPPDATA", "ProgramFiles"):
+                base = os.environ.get(env)
+                if base:
+                    candidates.append(Path(base) / APP_NAME / "sidecar" / name)
+        elif sys.platform.startswith("linux"):
+            candidates.append(Path("/usr/lib") / APP_NAME / "sidecar" / name)
+    for command in ("audiocpp_cli", "audiocpp-cli"):
+        found = shutil.which(command)
+        if found:
+            candidates.append(Path(found))
+    return candidates
+
+
 def _read_manifest(path: Path) -> tuple[list[dict[str, str]], str] | None:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -193,15 +224,20 @@ class VieNeuProvider:
                 return binary
             tauri_binary = binary.with_name(f"audiocpp-cli{suffix}")
             return tauri_binary if tauri_binary.is_file() else binary
+        for candidate in _installed_app_audio_cpp_candidates():
+            if candidate.is_file():
+                return candidate
         return None
 
     def _runtime_status(self) -> tuple[bool, str | None]:
         binary = self._audio_cpp_path()
         if binary is None or not binary.is_file():
-            return (
-                False,
-                "audio.cpp CLI is missing; install the desktop runtime or set TTS_MCP_AUDIOCPP_PATH.",
+            where = f" (looked at {binary})" if binary is not None else ""
+            reason = (
+                f"audio.cpp CLI is missing{where}; install the Volo AI desktop app "
+                "or set TTS_MCP_AUDIOCPP_PATH."
             )
+            return False, reason
         if os.name != "nt" and not os.access(binary, os.X_OK):
             return False, f"audio.cpp CLI is not executable: {binary}"
         try:

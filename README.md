@@ -117,7 +117,11 @@ older binaries reject newer schema versions.
 
 `TTS_MCP_AUDIOCPP_PATH` points the MCP process to the `audiocpp_cli`
 executable required by VieNeu; a Metal-capable CLI uses Metal on macOS and
-runs on CPU otherwise. Set `TTS_MCP_FFMPEG_PATH` when FFmpeg is not on
+runs on CPU otherwise. When it is unset, the server uses the CLI bundled with
+an installed Volo AI app (`~/Applications` or `/Applications` on macOS,
+`%LOCALAPPDATA%` or `%ProgramFiles%` on Windows, the `.deb`/`.rpm` install
+under `/usr/lib` on Linux), then `audiocpp_cli` on `PATH`. The Linux AppImage
+has no fixed path, so set the variable there. Set `TTS_MCP_FFMPEG_PATH` when FFmpeg is not on
 `PATH`; VieNeu needs it for reference-audio cloning, and MP3 export also needs
 FFmpeg.
 

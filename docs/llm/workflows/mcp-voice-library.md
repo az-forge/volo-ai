@@ -293,7 +293,10 @@ directory, profile writes and deletions affect the desktop library too.
 - The desktop sidecar sets the same environment variable to Tauri's app-data
   directory. Volo AI Settings → Storage displays that directory for MCP setup.
 - VieNeu MCP synthesis needs the optional `desktop-vieneu` extra and an
-  `audiocpp_cli` binary configured with `TTS_MCP_AUDIOCPP_PATH`.
+  `audiocpp_cli` binary. `TTS_MCP_AUDIOCPP_PATH` wins when set; otherwise a
+  source MCP process uses the CLI bundled with an installed Volo AI app
+  (`_installed_app_audio_cpp_candidates` in `desktop_vieneu.py`), then
+  `audiocpp_cli` on `PATH`. The Linux AppImage has no fixed path.
 - VieNeu reference cloning uses FFmpeg from `PATH` or
   `TTS_MCP_FFMPEG_PATH`. MP3 output also requires the existing `mp3` extra.
 - MP3 conversion honors an explicit FFmpeg path first, then the bundled binary
