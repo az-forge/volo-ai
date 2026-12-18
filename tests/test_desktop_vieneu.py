@@ -303,6 +303,68 @@ class VieNeuAssetTests(VieNeuAssetFixture, unittest.TestCase):
         with patch.dict("os.environ", {"TTS_MCP_AUDIOCPP_PATH": str(stale)}):
             self.assertEqual(self.provider._audio_cpp_path(), stale)
 
+    def test_standalone_mcp_finds_installed_app_cli_without_env(self):
+        missing = self.root / "missing" / "audiocpp-cli"
+        installed = self.root / "app" / "audiocpp-cli-aarch64-apple-darwin"
+        installed.parent.mkdir()
+        installed.touch()
+        with (
+            patch.dict("os.environ", {"TTS_MCP_AUDIOCPP_PATH": ""}),
+            patch(
+                "tts_mcp.desktop_vieneu._installed_app_audio_cpp_candidates",
+                return_value=[missing, installed],
+            ),
+        ):
+            self.assertEqual(self.provider._audio_cpp_path(), installed)
+
+    def test_standalone_mcp_reports_missing_without_env_or_app(self):
+        with (
+            patch.dict("os.environ", {"TTS_MCP_AUDIOCPP_PATH": ""}),
+            patch(
+                "tts_mcp.desktop_vieneu._installed_app_audio_cpp_candidates",
+                return_value=[],
+            ),
+        ):
+            self.assertIsNone(self.provider._audio_cpp_path())
+            available, reason = self.provider._runtime_status()
+        self.assertFalse(available)
+        self.assertIn("TTS_MCP_AUDIOCPP_PATH", reason)
+
+    def test_missing_configured_path_is_named_in_reason(self):
+        stale = self.root / "stale" / "audiocpp-cli"
+        with patch.dict("os.environ", {"TTS_MCP_AUDIOCPP_PATH": str(stale)}):
+            available, reason = self.provider._runtime_status()
+        self.assertFalse(available)
+        self.assertIn(str(stale), reason)
+
+    def test_installed_app_candidates_per_os(self):
+        from tts_mcp import desktop_vieneu as module
+
+        home = self.root / "home"
+        mac = "Volo AI.app/Contents/Resources/sidecar/audiocpp-cli-aarch64-apple-darwin"
+        win = "Volo AI/sidecar/audiocpp-cli-x86_64-pc-windows-msvc.exe"
+        win_env = {"LOCALAPPDATA": "C:/Local", "ProgramFiles": "C:/Program Files"}
+        cases = [
+            ("darwin", "arm64", {}, [home / "Applications" / mac, Path("/Applications") / mac]),
+            (
+                "linux",
+                "x86_64",
+                {},
+                [Path("/usr/lib/Volo AI/sidecar/audiocpp-cli-x86_64-unknown-linux-gnu")],
+            ),
+            ("win32", "AMD64", win_env, [Path("C:/Local") / win, Path("C:/Program Files") / win]),
+        ]
+        for platform_name, machine, env, expected in cases:
+            with (
+                self.subTest(platform_name),
+                patch.object(module.sys, "platform", platform_name),
+                patch.object(module.platform, "machine", return_value=machine),
+                patch.object(module.Path, "home", return_value=home),
+                patch.object(module.shutil, "which", return_value=None),
+                patch.dict("os.environ", env),
+            ):
+                self.assertEqual(module._installed_app_audio_cpp_candidates(), expected)
+
 
 class VieNeuSynthesisTests(VieNeuAssetFixture, unittest.TestCase):
     def setUp(self):

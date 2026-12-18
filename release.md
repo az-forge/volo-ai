@@ -1,6 +1,5 @@
-# Volo AI 0.3.3
+# Volo AI 0.3.4
 
 ## Highlights
 
-- With VieNeu selected, a row of emotion cues above the script lets you copy 😂 Laugh, 😮‍💨 Sigh or 🗣️ Clear throat and paste it where you want it. VieNeu reads each emoji as its laugh, sigh or throat-clear cue, while the script, copied text and session takes keep the emoji. The cues are experimental, and VieNeu may sometimes ignore one. OmniVoice is unchanged.
-- The one-line install commands now show which step they are on and a progress bar while the installer downloads.
+- An MCP server set up from Volo AI's Settings → MCP command now finds the audio.cpp engine bundled with the installed app, so VieNeu no longer fails with "audio.cpp CLI is missing" on macOS, Windows or Linux. The server looks in the standard install locations, then `PATH`; the Linux AppImage has no fixed location, so set `TTS_MCP_AUDIOCPP_PATH` there. When the engine still can't be found, the error now names the path it checked. Update the Python environment that runs `tts mcp` to pick this up.

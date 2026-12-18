@@ -301,7 +301,8 @@ shell passes its Tauri app-data directory to the sidecar. MCP uses `~/.tts-mcp`
 unless `TTS_MCP_DATA_DIR` is set to that same app-data directory; in that case,
 MCP voice listing, generation, saving, and deletion use the desktop library.
 MCP model preparation downloads only the selected provider's missing assets;
-VieNeu requires `TTS_MCP_AUDIOCPP_PATH` for the local audio.cpp runtime.
+VieNeu uses `TTS_MCP_AUDIOCPP_PATH` for the local audio.cpp runtime, or the
+CLI bundled with an installed Volo AI app when that variable is unset.
 Release bundles include the native sidecar, audio.cpp CLI, and FFmpeg, so
 installed users do not need Python, Node.js, or FFmpeg; those runtimes are only
 development/build requirements.
