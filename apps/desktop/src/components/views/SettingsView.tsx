@@ -12,6 +12,7 @@ import {
   HardDrive,
   Languages,
   LoaderCircle,
+  MemoryStick,
   Monitor,
   Moon,
   Play,
@@ -47,6 +48,7 @@ import {
   providerUnavailableText,
 } from "@/lib/app-helpers";
 import type { McpClientId, SettingsTab } from "@/lib/app-types";
+import { IDLE_UNLOAD_CHOICES } from "@/lib/idleUnload";
 import type { AppLanguage, UiCopy } from "@/lib/i18n";
 import type {
   LocalApiState,
@@ -62,6 +64,8 @@ function SettingsView({
   copy,
   appLanguage,
   theme,
+  idleUnloadSeconds,
+  onChangeIdleUnload,
   selectedProvider,
   providers,
   modelReady,
@@ -108,6 +112,8 @@ function SettingsView({
   copy: UiCopy;
   appLanguage: AppLanguage;
   theme: ThemeMode;
+  idleUnloadSeconds: number;
+  onChangeIdleUnload: (seconds: number) => void;
   selectedProvider: ProviderId;
   providers: Record<ProviderId, ProviderStatus> | null;
   modelReady: boolean;
@@ -325,6 +331,42 @@ function SettingsView({
                         </ToggleGroupItem>
                       ))}
                     </ToggleGroup>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="lg:col-span-2">
+                <CardHeader>
+                  <div>
+                    <SectionLabel>{copy.idleUnloadSection}</SectionLabel>
+                    <CardTitle className="mt-2">{copy.idleUnloadTitle}</CardTitle>
+                  </div>
+                  <MemoryStick className="size-5 text-(--accent)" />
+                </CardHeader>
+                <CardContent>
+                  <CardDescription>{copy.idleUnloadDescription}</CardDescription>
+                  <div className="mt-5">
+                    <Select
+                      value={String(idleUnloadSeconds)}
+                      items={IDLE_UNLOAD_CHOICES.map((seconds) => ({
+                        value: String(seconds),
+                        label: idleUnloadLabel(copy, seconds),
+                      }))}
+                      onValueChange={(value) => {
+                        if (typeof value === "string") onChangeIdleUnload(Number(value));
+                      }}
+                    >
+                      <SelectTrigger aria-label={copy.idleUnloadTitle} className="max-w-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {IDLE_UNLOAD_CHOICES.map((seconds) => (
+                          <SelectItem key={seconds} value={String(seconds)}>
+                            {idleUnloadLabel(copy, seconds)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 </CardContent>
               </Card>
@@ -838,3 +880,8 @@ function SettingsView({
 }
 
 export { SettingsView };
+
+function idleUnloadLabel(copy: UiCopy, seconds: number): string {
+  if (seconds === 0) return copy.idleUnloadNever;
+  return copy.idleUnloadMinutes.replace("{minutes}", String(seconds / 60));
+}

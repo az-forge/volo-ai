@@ -61,6 +61,7 @@ import {
   type VoiceProfile,
 } from "./lib/sidecar";
 import { applyTheme, readTheme, type ThemeMode } from "./lib/theme";
+import { readIdleUnload, saveIdleUnload } from "./lib/idleUnload";
 import { TRANSCRIBE_PHASE_SET, isSupportedVideoUrl } from "./lib/transcribe";
 import {
   checkLatestRelease,
@@ -282,6 +283,14 @@ function App() {
   });
   const engineStatus = statusQuery.data ?? null;
   const engineOnline = Boolean(engineStatus);
+  const [idleUnloadSeconds, setIdleUnloadSeconds] = useState<number>(readIdleUnload);
+  const sidecarIdleUnload = engineStatus?.idle_unload_seconds;
+  useEffect(() => {
+    // The sidecar starts with its default; send the saved choice whenever it differs,
+    // including after a sidecar restart.
+    if (!engineOnline || sidecarIdleUnload === idleUnloadSeconds) return;
+    void client.setIdleUnload(idleUnloadSeconds).catch(() => undefined);
+  }, [engineOnline, sidecarIdleUnload, idleUnloadSeconds]);
   const device = engineStatus?.device ?? "unknown";
   const voicesQuery = useQuery({
     queryKey: VOICES_QUERY_KEY,
@@ -1294,6 +1303,11 @@ function App() {
       );
   }
 
+  function changeIdleUnload(next: number) {
+    saveIdleUnload(next);
+    setIdleUnloadSeconds(next);
+  }
+
   function changeTheme(next: ThemeMode) {
     setTheme(next);
     applyTheme(next);
@@ -1644,6 +1658,8 @@ function App() {
               copy={copy}
               appLanguage={appLanguage}
               theme={theme}
+              idleUnloadSeconds={idleUnloadSeconds}
+              onChangeIdleUnload={changeIdleUnload}
               selectedProvider={provider}
               providers={providerStatuses}
               modelReady={omniVoiceReady}

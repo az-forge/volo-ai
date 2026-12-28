@@ -510,8 +510,26 @@ def _detect_device_hint() -> str:
     return "cpu"
 
 
+# Set from the desktop's Settings through set_idle_unload_seconds; it wins
+# over TTS_MCP_IDLE_UNLOAD_SECONDS once set.
+_idle_unload_override: float | None = None
+MAX_IDLE_UNLOAD_SECONDS = 24 * 60 * 60
+
+
+def set_idle_unload_seconds(value: float) -> float:
+    """Set how long models stay loaded while unused; 0 keeps them resident."""
+    global _idle_unload_override
+    seconds = float(value)
+    if not 0 <= seconds <= MAX_IDLE_UNLOAD_SECONDS:
+        raise ValueError(f"idle unload time must be 0 to {MAX_IDLE_UNLOAD_SECONDS} seconds")
+    _idle_unload_override = seconds
+    return seconds
+
+
 def _idle_unload_seconds() -> float:
     """Idle time before loaded models are released; 0 keeps them resident."""
+    if _idle_unload_override is not None:
+        return _idle_unload_override
     raw = os.environ.get("TTS_MCP_IDLE_UNLOAD_SECONDS")
     if raw is None or not raw.strip():
         return float(DEFAULT_IDLE_UNLOAD_SECONDS)
@@ -859,6 +877,13 @@ class Engine:
             _log_stderr(f"[tts-mcp] Released idle models: {', '.join(released)}")
         return released
 
+    def apply_idle_unload_seconds(self, seconds: float) -> float:
+        """Set the idle limit and start releasing loaded models under it."""
+        value = set_idle_unload_seconds(seconds)
+        if value > 0 and (self._model is not None or self._asr_pipe is not None):
+            self._start_idle_reaper()
+        return value
+
     def _start_idle_reaper(self) -> None:
         """Start the background thread that releases idle models (once)."""
         limit = _idle_unload_seconds()
@@ -867,11 +892,12 @@ class Engine:
         with self._usage_lock:
             if self._reaper is not None and self._reaper.is_alive():
                 return
-            interval = max(1.0, min(30.0, limit / 4))
 
             def reap() -> None:
                 while True:
-                    time.sleep(interval)
+                    # Re-read each round: the limit can change from Settings.
+                    current = _idle_unload_seconds()
+                    time.sleep(max(1.0, min(30.0, current / 4)) if current > 0 else 30.0)
                     try:
                         self.release_idle_models()
                     except Exception:

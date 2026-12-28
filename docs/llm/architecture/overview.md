@@ -195,8 +195,10 @@ aborts the process; a render requested during a transcription waits for it.
 OmniVoice loads without Whisper, in fp16 on CUDA and MPS and fp32 on CPU; `Engine._asr` loads Whisper on its own for
 transcription, or for a clone reference with no transcript, and shares that
 pipeline with OmniVoice. A daemon thread releases each model after
-`TTS_MCP_IDLE_UNLOAD_SECONDS` idle seconds (default 300, `0` keeps them
-loaded), never while a model call is running or queued, then empties the
+the idle time chosen in Settings (1, 5, 15 or 30 minutes or never, kept in
+`localStorage` as `volo-ai.idle-unload-seconds` and sent with the
+`set_idle_unload` request whenever `status.idle_unload_seconds` differs), else
+`TTS_MCP_IDLE_UNLOAD_SECONDS` (default 300, `0` keeps them loaded), never while a model call is running or queued, then empties the
 CUDA/MPS cache; the next request loads it again. Runtime downloads emit progress and support
 cancellation. Startup checks the exact app version and performs a CUDA health
 check; a stale or unusable runtime leaves CPU synthesis available.

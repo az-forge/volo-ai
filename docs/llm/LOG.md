@@ -1,5 +1,16 @@
 ## 2026-12-28
 
+Source state at read time: branch `feat/51-idle-unload-setting`
+
+- Page: `architecture/overview.md`
+  Sources:
+  - `src/tts_mcp/engine.py`
+  - `src/tts_mcp/desktop.py`
+  - `apps/desktop/src/lib/idleUnload.ts`
+  - `apps/desktop/src/components/views/SettingsView.tsx`
+
+## 2026-12-28
+
 Source state at read time: branch `perf/49-whisper-audiocpp`
 
 - Page: `workflows/desktop-video-transcription.md`

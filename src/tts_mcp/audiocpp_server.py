@@ -257,14 +257,14 @@ class AudioCppServer:
             return True
 
     def _start_reaper(self) -> None:
-        limit = self._idle_seconds()
-        if limit <= 0 or (self._reaper is not None and self._reaper.is_alive()):
+        if self._reaper is not None and self._reaper.is_alive():
             return
-        interval = max(1.0, min(30.0, limit / 4))
 
         def reap() -> None:
             while True:
-                time.sleep(interval)
+                # Re-read each round: the limit can change while running.
+                limit = self._idle_seconds()
+                time.sleep(max(1.0, min(30.0, limit / 4)) if limit > 0 else 30.0)
                 try:
                     self.release_if_idle()
                 except Exception:
