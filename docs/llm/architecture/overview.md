@@ -30,7 +30,7 @@ the Python worker as a Tauri sidecar and stores model/audio data locally.
   accepts one public HTTPS video link on the approved YouTube/Facebook host
   allowlists, downloads its audio with yt-dlp into a temporary directory,
   normalizes it with bundled FFmpeg, and returns a plain transcript and
-  timestamped SRT from the loaded Whisper pipeline.
+  timestamped SRT from the Whisper pipeline.
 - `apps/desktop/src/main.tsx` mounts the React UI; `App.tsx` owns desktop state,
   queries, mutations, and sidecar orchestration. Screen markup lives in
   `components/views/`, and the shell lives in `components/shell/`. The views
@@ -191,7 +191,13 @@ the restart also stops the local API server. `Engine` serializes OmniVoice gener
 Whisper transcription, and clone-prompt creation behind one class-level
 `_inference_lock`, and VieNeu renders behind the provider's synthesis lock,
 because concurrent MPS work
-aborts the process; a render requested during a transcription waits for it. Runtime downloads emit progress and support
+aborts the process; a render requested during a transcription waits for it.
+OmniVoice loads without Whisper; `Engine._asr` loads Whisper on its own for
+transcription, or for a clone reference with no transcript, and shares that
+pipeline with OmniVoice. A daemon thread releases each model after
+`TTS_MCP_IDLE_UNLOAD_SECONDS` idle seconds (default 300, `0` keeps them
+loaded), never while a model call is running or queued, then empties the
+CUDA/MPS cache; the next request loads it again. Runtime downloads emit progress and support
 cancellation. Startup checks the exact app version and performs a CUDA health
 check; a stale or unusable runtime leaves CPU synthesis available.
 The React UI also checks GitHub's latest stable release at startup without
@@ -271,7 +277,7 @@ Public video-link transcription to SRT is documented in
 | Seed profiles | `Engine.import_seed_voices`, the `import_seed_voices` sidecar request, and bundled seed manifests |
 | Audio history | `Engine.record_audio_history` and `list_audio_history`/`rename_audio_history`/`delete_audio_history` sidecar operations index files from `outputs`; React plays and renames files to ASCII stems, copies their local path, and confirms deletion |
 | Desktop settings | `App.tsx` and `i18n.ts` expose General, Model, Storage, and MCP tabs; General supports manual stable-release checks and public GitHub Ideas/Star links, Linux x64 Model settings manage the optional NVIDIA sidecar, and Logs exports local diagnostics; MCP generates copyable client-specific setup for Codex CLI, Claude Code, Claude Desktop, Cursor, VS Code / GitHub Copilot, and Zed using the app-data path |
-| Video transcription | `transcribe_video` validates approved public video hosts, fetches audio with yt-dlp into a temporary directory, normalizes with bundled FFmpeg, reuses `Engine.transcribe_with_timestamps` on the loaded Whisper pipeline, and returns transcript + SRT for the Transcribe view's native save flow |
+| Video transcription | `transcribe_video` validates approved public video hosts, fetches audio with yt-dlp into a temporary directory, normalizes with bundled FFmpeg, runs `Engine.transcribe_with_timestamps` on the Whisper-only pipeline, and returns transcript + SRT for the Transcribe view's native save flow |
 | Desktop shell | React UI, Tauri plugins, JSONL sidecar, optional Linux CUDA worker, and target-matched audio.cpp CLI |
 | Public download site | `apps/web` serves English and Vietnamese product/download, feature overview, and changelog pages, reads versioned notes from the root `changelog.md`, resolves validated stable GitHub Releases, and exposes only direct installer URLs for downloads |
 

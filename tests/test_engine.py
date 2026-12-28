@@ -16,11 +16,25 @@ import numpy as np
 
 from tts_mcp import desktop_diagnostics
 from tts_mcp.engine import (
+    ASR_DIR,
     DownloadCancelled,
     Engine,
     _detect_device_hint,
+    _get_asr_dtype,
+    _idle_unload_seconds,
     validate_language,
 )
+
+
+def _fake_torch() -> ModuleType:
+    """Just enough of torch for the Whisper loader and inference_mode."""
+    import contextlib
+
+    torch = ModuleType("torch")
+    torch.float16 = "float16"
+    torch.float32 = "float32"
+    torch.inference_mode = contextlib.nullcontext
+    return torch
 
 
 class FakeModel:
@@ -413,6 +427,10 @@ class EngineTests(unittest.TestCase):
                 engine._load_model()
 
             self.assertIs(engine._model, loaded)
+            # Whisper is no longer loaded with OmniVoice; only its local path is passed.
+            _args, kwargs = fake_omnivoice.OmniVoice.from_pretrained.call_args
+            self.assertNotIn("load_asr", kwargs)
+            self.assertEqual(kwargs["asr_model_name"], str(ASR_DIR))
             events = desktop_diagnostics.events(Path(tmp))
             self.assertEqual(len(events), 2)
             for event in events:
@@ -1311,24 +1329,134 @@ class EngineTests(unittest.TestCase):
                 self.assertEqual(len(result["errors"]), 1)
                 self.assertIn("inside its seed folder", result["errors"][0]["message"])
 
+    def tearDown(self):
+        engine = Engine()
+        engine._model = None
+        engine._asr_pipe = None
+
     def test_transcribe_with_timestamps_reuses_loaded_asr_pipeline(self):
         engine = Engine()
-        model = Mock()
-        model._asr_pipe.return_value = {
-            "text": "hello",
-            "chunks": [{"text": "hello", "timestamp": (0.0, 1.0)}],
-        }
-        with patch.object(engine, "_model", model):
+        pipe = Mock(
+            return_value={
+                "text": "hello",
+                "chunks": [{"text": "hello", "timestamp": (0.0, 1.0)}],
+            }
+        )
+        engine._asr_pipe = pipe
+        engine._model = None
+        with (
+            patch.dict(sys.modules, {"torch": _fake_torch()}),
+            patch.object(engine, "_load_model") as load_model,
+        ):
             result = engine.transcribe_with_timestamps((np.zeros(1600, dtype=np.float32), 16000))
         self.assertEqual(result["text"], "hello")
-        model._asr_pipe.assert_called_once()
-        inputs, kwargs = model._asr_pipe.call_args
+        # Transcription needs Whisper only; OmniVoice must stay unloaded.
+        load_model.assert_not_called()
+        self.assertIsNone(engine._model)
+        pipe.assert_called_once()
+        inputs, kwargs = pipe.call_args
         self.assertEqual(kwargs["return_timestamps"], True)
         # Chunked decoding merged minutes of speech into one cue; long-form must stay sequential.
         self.assertNotIn("chunk_length_s", kwargs)
         payload = inputs[0]
         self.assertEqual(payload["sampling_rate"], 16000)
         self.assertEqual(payload["array"].shape, (1600,))
+
+    def test_transcription_loads_whisper_alone_in_half_precision_on_mps(self):
+        engine = Engine()
+        engine._model = None
+        engine._asr_pipe = None
+        pipe = Mock(return_value={"text": "", "chunks": []})
+        fake_transformers = ModuleType("transformers")
+        fake_transformers.pipeline = Mock(return_value=pipe)
+        with (
+            patch.dict(
+                sys.modules, {"torch": _fake_torch(), "transformers": fake_transformers}
+            ),
+            patch("tts_mcp.engine._detect_device", return_value="mps"),
+            patch.object(engine, "_load_model") as load_model,
+            patch.object(engine, "_start_idle_reaper"),
+        ):
+            engine.transcribe_with_timestamps((np.zeros(8, dtype=np.float32), 16000))
+            engine.transcribe_with_timestamps((np.zeros(8, dtype=np.float32), 16000))
+        load_model.assert_not_called()
+        fake_transformers.pipeline.assert_called_once_with(
+            "automatic-speech-recognition", model=str(ASR_DIR), device="mps", dtype="float16"
+        )
+        self.assertEqual(pipe.call_count, 2)
+
+    def test_asr_dtype_is_half_on_accelerators_and_full_on_cpu(self):
+        with patch.dict(sys.modules, {"torch": _fake_torch()}):
+            self.assertEqual(_get_asr_dtype("mps"), "float16")
+            self.assertEqual(_get_asr_dtype("cuda:0"), "float16")
+            self.assertEqual(_get_asr_dtype("cpu"), "float32")
+
+    def test_generate_attaches_whisper_only_when_reference_text_is_missing(self):
+        engine = Engine()
+        model = FakeModel()
+        model._asr_pipe = None
+        engine._model = model
+        shared = object()
+        with patch.object(engine, "_asr", return_value=shared) as asr:
+            engine.generate(text="hi", ref_audio="ref.wav", ref_text="hello")
+            engine.generate(text="hi")
+            asr.assert_not_called()
+            self.assertIsNone(model._asr_pipe)
+            engine.generate(text="hi", ref_audio="ref.wav")
+        asr.assert_called_once()
+        self.assertIs(model._asr_pipe, shared)
+
+    def test_release_idle_models_drops_only_models_past_the_limit(self):
+        engine = Engine()
+        model = FakeModel()
+        model._asr_pipe = object()
+        engine._model = model
+        engine._asr_pipe = model._asr_pipe
+        engine._model_last_used = 100.0
+        engine._asr_last_used = 50.0
+        self.assertEqual(engine.release_idle_models(idle_seconds=60, now=105.0), [])
+        released = engine.release_idle_models(idle_seconds=60, now=111.0)
+        self.assertEqual(released, ["whisper"])
+        self.assertIsNone(engine._asr_pipe)
+        # OmniVoice must not keep its own reference to the released pipeline.
+        self.assertIsNone(model._asr_pipe)
+        self.assertIs(engine._model, model)
+        self.assertEqual(engine.release_idle_models(idle_seconds=60, now=161.0), ["omnivoice"])
+        self.assertIsNone(engine._model)
+
+    def test_release_idle_models_waits_for_running_calls(self):
+        engine = Engine()
+        engine._model = FakeModel()
+        engine._model_last_used = 0.0
+        with engine._in_use("omnivoice"):
+            self.assertEqual(engine.release_idle_models(idle_seconds=1, now=1000.0), [])
+        # Finishing the call counts as use, so the model is not idle yet.
+        self.assertEqual(engine.release_idle_models(idle_seconds=60), [])
+        self.assertIsNotNone(engine._model)
+        engine._inference_lock.acquire()
+        try:
+            self.assertEqual(
+                engine.release_idle_models(idle_seconds=1, now=time.monotonic() + 100), []
+            )
+        finally:
+            engine._inference_lock.release()
+        self.assertIsNotNone(engine._model)
+
+    def test_idle_unload_setting(self):
+        cases = {None: 300.0, "": 300.0, "abc": 300.0, "0": 0.0, "-5": 0.0, "45": 45.0}
+        for raw, expected in cases.items():
+            env = {} if raw is None else {"TTS_MCP_IDLE_UNLOAD_SECONDS": raw}
+            with patch.dict("os.environ", env, clear=False):
+                if raw is None:
+                    import os
+
+                    os.environ.pop("TTS_MCP_IDLE_UNLOAD_SECONDS", None)
+                self.assertEqual(_idle_unload_seconds(), expected, raw)
+        engine = Engine()
+        engine._model = FakeModel()
+        engine._model_last_used = 0.0
+        with patch.dict("os.environ", {"TTS_MCP_IDLE_UNLOAD_SECONDS": "0"}):
+            self.assertEqual(engine.release_idle_models(now=10_000.0), [])
 
     def test_generation_and_transcription_never_run_concurrently(self):
         # Concurrent model calls abort the process on MPS (Metal command buffer assertion).
@@ -1355,7 +1483,7 @@ class EngineTests(unittest.TestCase):
 
         # Plain callables: Mock serializes its own calls and would hide the race.
         model.generate = busy
-        model._asr_pipe = lambda *a, **k: busy() and {"text": "", "chunks": []}
+        engine._asr_pipe = lambda *a, **k: busy() and {"text": "", "chunks": []}
         with patch.object(engine, "_model", model):
             threads = [
                 threading.Thread(target=lambda: engine.generate(text="hello")),
@@ -1374,8 +1502,10 @@ class EngineTests(unittest.TestCase):
 
     def test_transcribe_with_timestamps_requires_loaded_pipeline(self):
         engine = Engine()
-        model = Mock(spec=["generate"])  # no _asr_pipe attribute
-        with patch.object(engine, "_model", model):
+        with (
+            patch.dict(sys.modules, {"torch": _fake_torch()}),
+            patch.object(engine, "_asr", return_value=None),
+        ):
             with self.assertRaises(RuntimeError):
                 engine.transcribe_with_timestamps((np.zeros(8, dtype=np.float32), 16000))
 

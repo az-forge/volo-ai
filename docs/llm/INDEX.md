@@ -89,7 +89,7 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
   timestamped SRT through the native dialog. The sidecar validates hosts,
   rejects playlists, over-60-minute or unavailable sources, downloads
   audio-only to a temporary directory with yt-dlp, normalizes it with
-  bundled FFmpeg, and reuses the loaded Whisper pipeline for the Whisper
+  bundled FFmpeg, and loads only the Whisper pipeline for the Whisper
   source. Transcribe is available regardless of provider readiness and
   requires OmniVoice only for the Whisper source, which shows a sized
   install when not ready; synthesis is gated on the selected provider. See

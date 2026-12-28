@@ -13,7 +13,7 @@ import time
 import tempfile
 import threading
 import uuid
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
@@ -44,6 +44,9 @@ DB_SCHEMA_VERSION = 5
 _STORAGE_LOCK = threading.RLock()
 _MIGRATED_STORAGES: set[tuple[Path, Path]] = set()
 _DATABASE_DIRS_READY: set[tuple[Path, Path]] = set()
+# Loaded models are released after this many idle seconds so a sidecar left open
+# in the background does not keep several GB resident. 0 disables the release.
+DEFAULT_IDLE_UNLOAD_SECONDS = 300
 GENERATION_CONFIG_KEYS = frozenset(
     {
         "guidance_scale",
@@ -507,6 +510,52 @@ def _detect_device_hint() -> str:
     return "cpu"
 
 
+def _idle_unload_seconds() -> float:
+    """Idle time before loaded models are released; 0 keeps them resident."""
+    raw = os.environ.get("TTS_MCP_IDLE_UNLOAD_SECONDS")
+    if raw is None or not raw.strip():
+        return float(DEFAULT_IDLE_UNLOAD_SECONDS)
+    try:
+        value = float(raw)
+    except ValueError:
+        return float(DEFAULT_IDLE_UNLOAD_SECONDS)
+    return value if value > 0 else 0.0
+
+
+def _get_asr_dtype(device: str):
+    """Whisper runs in half precision on accelerators.
+
+    fp16 halves Whisper large-v3-turbo's ~3.2 GB of fp32 weights. MPS is
+    included (OmniVoice's own loader only uses fp16 on CUDA/XPU); CPU stays
+    fp32 because half-precision matmuls there are slow or unsupported.
+    """
+    try:
+        import torch
+    except ImportError:
+        return None
+    if device.startswith(("cuda", "xpu")) or device == "mps":
+        return torch.float16
+    return torch.float32
+
+
+def _release_accelerator_cache() -> None:
+    """Return freed tensor memory to the OS/driver; torch caches it otherwise."""
+    torch = sys.modules.get("torch")
+    if torch is None:
+        return
+    try:
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
+    try:
+        mps = getattr(torch, "mps", None)
+        if mps is not None and torch.backends.mps.is_available():
+            mps.empty_cache()
+    except Exception:
+        pass
+
+
 def _get_dtype():
     """Get optimal dtype for the device."""
     try:
@@ -592,7 +641,18 @@ class Engine:
 
     _instance: "Engine | None" = None
     _model: Any = None
+    # Whisper is loaded on its own, only when transcription or a reference
+    # transcript needs it, so text-to-speech does not hold ~3 GB of ASR weights.
+    _asr_pipe: Any = None
     _model_lock = threading.Lock()
+    _asr_lock = threading.Lock()
+    # Tracks callers holding a model reference so idle release never drops a
+    # model mid-request (a dropped model would be loaded a second time).
+    _usage_lock = threading.Lock()
+    _active_uses = 0
+    _model_last_used = 0.0
+    _asr_last_used = 0.0
+    _reaper: "threading.Thread | None" = None
     # One model call at a time: the desktop sidecar renders on its request loop while
     # transcription and seed imports run on worker threads, and concurrent MPS work
     # aborts the process. ponytail: a long transcription makes a render wait for it.
@@ -622,9 +682,11 @@ class Engine:
             kwargs["dtype"] = dtype
 
         _log_stderr(f"[tts-mcp] Loading OmniVoice on {device} ({dtype})...")
+        # No load_asr: Whisper is attached from _asr() only when a reference
+        # transcript is missing. The name/device still point OmniVoice's own
+        # fallback at the local copy so it never downloads.
         kwargs.update(
             {
-                "load_asr": True,
                 "asr_model_name": str(ASR_DIR),
                 "asr_device": device,
             }
@@ -632,7 +694,135 @@ class Engine:
         with self._model_lock:
             if self._model is None:
                 self._model = OmniVoice.from_pretrained(str(MODEL_DIR), **kwargs)
+                self._model_last_used = time.monotonic()
+        self._start_idle_reaper()
         _log_stderr("[tts-mcp] Model loaded.")
+
+    def _asr(self):
+        """Return the Whisper pipeline, loading it alone on first use."""
+        if self._asr_pipe is None:
+            from transformers import pipeline as hf_pipeline
+
+            device = _detect_device()
+            dtype = _get_asr_dtype(device)
+            kwargs: dict[str, Any] = {"device": device}
+            if dtype is not None:
+                kwargs["dtype"] = dtype
+            with self._asr_lock:
+                if self._asr_pipe is None:
+                    _log_stderr(f"[tts-mcp] Loading Whisper on {device} ({dtype})...")
+                    self._asr_pipe = hf_pipeline(
+                        "automatic-speech-recognition", model=str(ASR_DIR), **kwargs
+                    )
+                    self._asr_last_used = time.monotonic()
+            self._start_idle_reaper()
+        return self._asr_pipe
+
+    def _attach_asr(self, model: Any, ref_audio: Any, ref_text: Any, used: set[str]) -> None:
+        """Give OmniVoice the shared Whisper when it must transcribe a reference."""
+        # OmniVoice declares _asr_pipe and transcribes the reference itself when
+        # ref_text is None; a model without the attribute never needs Whisper.
+        if ref_audio is not None and ref_text is None and hasattr(model, "_asr_pipe"):
+            if model._asr_pipe is None:
+                model._asr_pipe = self._asr()
+            used.add("whisper")
+
+    @contextmanager
+    def _in_use(self, *kinds: str):
+        """Mark a model call in progress so idle release waits for it.
+
+        Yields the set of models the call uses; each is stamped as used when
+        the call ends, so a long render is not counted as idle time.
+        """
+        used = set(kinds)
+        with self._usage_lock:
+            self._active_uses += 1
+        try:
+            yield used
+        finally:
+            with self._usage_lock:
+                self._active_uses -= 1
+                now = time.monotonic()
+                if "omnivoice" in used:
+                    self._model_last_used = now
+                if "whisper" in used:
+                    self._asr_last_used = now
+
+    def release_idle_models(
+        self, idle_seconds: float | None = None, now: float | None = None
+    ) -> list[str]:
+        """Drop models unused for ``idle_seconds``; return what was released.
+
+        The next request loads them again (a few seconds from local disk).
+        """
+        limit = _idle_unload_seconds() if idle_seconds is None else idle_seconds
+        if limit <= 0:
+            return []
+        current = time.monotonic() if now is None else now
+        released: list[str] = []
+        with self._usage_lock:
+            if self._active_uses:
+                return []
+            if not self._inference_lock.acquire(blocking=False):
+                return []
+            try:
+                drop_asr = (
+                    self._asr_pipe is not None and current - self._asr_last_used >= limit
+                )
+                drop_model = (
+                    self._model is not None and current - self._model_last_used >= limit
+                )
+                # Non-blocking: a lock held elsewhere (a download, a load) means
+                # the model is busy, so this round skips it instead of waiting.
+                if drop_asr and self._asr_lock.acquire(blocking=False):
+                    try:
+                        self._asr_pipe = None
+                        if self._model is not None and hasattr(self._model, "_asr_pipe"):
+                            self._model._asr_pipe = None
+                    finally:
+                        self._asr_lock.release()
+                    released.append("whisper")
+                if drop_model and self._model_lock.acquire(blocking=False):
+                    try:
+                        self._model = None
+                    finally:
+                        self._model_lock.release()
+                    released.append("omnivoice")
+            finally:
+                self._inference_lock.release()
+        if released:
+            import gc
+
+            gc.collect()
+            _release_accelerator_cache()
+            _log_stderr(f"[tts-mcp] Released idle models: {', '.join(released)}")
+        return released
+
+    def _start_idle_reaper(self) -> None:
+        """Start the background thread that releases idle models (once)."""
+        limit = _idle_unload_seconds()
+        if limit <= 0:
+            return
+        with self._usage_lock:
+            if self._reaper is not None and self._reaper.is_alive():
+                return
+            interval = max(1.0, min(30.0, limit / 4))
+
+            def reap() -> None:
+                while True:
+                    time.sleep(interval)
+                    try:
+                        self.release_idle_models()
+                    except Exception:
+                        pass
+                    with self._usage_lock:
+                        if self._model is None and self._asr_pipe is None:
+                            self._reaper = None
+                            return
+
+            thread = threading.Thread(target=reap, name="tts-mcp-idle-release", daemon=True)
+            self._reaper = thread
+            thread.start()
 
     def model_status(self) -> dict[str, Any]:
         """Return whether all assets needed for offline generation are ready."""
@@ -651,8 +841,8 @@ class Engine:
         }
 
     def gpu_memory_bytes(self) -> int | None:
-        """Best-effort GPU memory held by the loaded model; None when idle."""
-        if self._model is None:
+        """Best-effort GPU memory held by the loaded models; None when idle."""
+        if self._model is None and self._asr_pipe is None:
             return None
         try:
             import torch
@@ -773,37 +963,42 @@ class Engine:
         elif instruct is not None:
             kwargs["instruct"] = instruct
 
-        model = self.model
-        _acquire_lock_cancelable(
-            self._inference_lock, should_cancel, "Synthesis cancelled"
-        )
-        try:
-            audio_list = model.generate(**kwargs)
-        finally:
-            self._inference_lock.release()
+        with self._in_use("omnivoice") as used:
+            model = self.model
+            if voice_clone_prompt is None:
+                self._attach_asr(model, ref_audio, ref_text, used)
+            _acquire_lock_cancelable(
+                self._inference_lock, should_cancel, "Synthesis cancelled"
+            )
+            try:
+                audio_list = model.generate(**kwargs)
+            finally:
+                self._inference_lock.release()
         return audio_list[0]  # np.ndarray shape (T,) at 24 kHz
 
     def transcribe_with_timestamps(self, audio: tuple) -> dict[str, Any]:
-        """Return Whisper timestamped chunks using the loaded ASR pipeline.
+        """Return Whisper timestamped chunks.
 
-        Callers must verify ``model_status()`` first; accessing ``self.model``
-        triggers a lazy load and possible model download. The pipeline is the
-        one already loaded by OmniVoice — no duplicate ASR model is created.
+        Callers must verify ``model_status()`` first. Only Whisper is loaded;
+        OmniVoice stays unloaded unless speech generation needs it. The same
+        pipeline serves OmniVoice's reference transcription, so no duplicate
+        ASR model is created.
         """
         import numpy as np
         import torch
 
-        pipe = getattr(self.model, "_asr_pipe", None)
-        if pipe is None:
-            raise RuntimeError("The loaded OmniVoice model has no Whisper ASR pipeline")
-        waveform, sample_rate = audio
-        # Sequential long-form decoding, not chunk_length_s: chunked decoding merged
-        # minutes of speech into single segments and dropped words on long videos.
-        with self._inference_lock, torch.inference_mode():
-            return pipe(
-                {"array": np.squeeze(np.asarray(waveform)), "sampling_rate": sample_rate},
-                return_timestamps=True,
-            )
+        with self._in_use("whisper"):
+            pipe = self._asr()
+            if pipe is None:
+                raise RuntimeError("The Whisper ASR pipeline could not be loaded")
+            waveform, sample_rate = audio
+            # Sequential long-form decoding, not chunk_length_s: chunked decoding merged
+            # minutes of speech into single segments and dropped words on long videos.
+            with self._inference_lock, torch.inference_mode():
+                return pipe(
+                    {"array": np.squeeze(np.asarray(waveform)), "sampling_rate": sample_rate},
+                    return_timestamps=True,
+                )
 
     # ── Voice profile management ──────────────────────────────────────
 
@@ -953,11 +1148,13 @@ class Engine:
                 reference_path = staging_dir / f"reference{source.suffix.lower()}"
                 prompt_path = staging_dir / "prompt.pt"
                 _copy_file_atomic(source, reference_path)
-                model = self.model
-                with self._inference_lock:
-                    prompt = model.create_voice_clone_prompt(
-                        ref_audio=str(reference_path), ref_text=ref_text
-                    )
+                with self._in_use("omnivoice") as used:
+                    model = self.model
+                    self._attach_asr(model, str(reference_path), ref_text, used)
+                    with self._inference_lock:
+                        prompt = model.create_voice_clone_prompt(
+                            ref_audio=str(reference_path), ref_text=ref_text
+                        )
                 _save_prompt_atomic(prompt, prompt_path)
 
                 if profile_dir.exists():
