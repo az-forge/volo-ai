@@ -64,12 +64,16 @@ jobs:
             espeak-ng -v vi -s 150 -w clips/vi1_22k.wav "$vi1"; espeak-ng -v vi -s 150 -w clips/vi2_22k.wav "$vi2"; espeak-ng -v en -s 150 -w clips/en1_22k.wav "$en1"
             for c in vi1 vi2 en1; do python -c "import sys,wave; print(sys.argv[1])" $c; ffmpeg -loglevel error -y -i clips/${c}_22k.wav -ac 1 -ar 16000 clips/$c.wav; done
           fi
+          ffmpeg -loglevel error -y -i clips/vi1.wav -i clips/vi2.wav -filter_complex '[0:a][1:a]concat=n=2:v=0:a=1' -ac 1 -ar 16000 clips/vilong.wav
+          { cat clips/vi1.txt; echo " "; cat clips/vi2.txt; } > clips/vilong.txt
           ls -la clips
       - name: VieNeu CLI vs warm server
+        if: false
         run: python diagsrc/diag/acpp_bench.py vieneu audio.cpp/build/rel/bin models ${{ matrix.backend }} "$RUNNER_TEMP/bench.jsonl" || echo "vieneu bench failed"
       - name: ASR with audio.cpp
-        run: python diagsrc/diag/acpp_bench.py asr audio.cpp/build/rel/bin models ${{ matrix.backend }} "$RUNNER_TEMP/bench.jsonl" clips/vi1.wav=clips/vi1.txt clips/vi2.wav=clips/vi2.txt clips/en1.wav=clips/en1.txt || echo "asr bench failed"
+        run: python diagsrc/diag/acpp_bench.py asr audio.cpp/build/rel/bin models ${{ matrix.backend }} "$RUNNER_TEMP/bench.jsonl" clips/vi1.wav=clips/vi1.txt clips/vi2.wav=clips/vi2.txt clips/en1.wav=clips/en1.txt clips/vilong.wav=clips/vilong.txt || echo "asr bench failed"
       - name: ASR with current Python Whisper
+        if: false
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.10.0+cpu" "torchaudio==2.10.0+cpu" "transformers==5.27.1" soundfile

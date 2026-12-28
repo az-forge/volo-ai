@@ -1,4 +1,4 @@
-From 8d0261d770a0ca98fcd357c93ba5d5a78d35d2dd Mon Sep 17 00:00:00 2001
+From 5c99924e712f89cb6510567dc04684fabcb890c1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 28 Dec 2026 14:02:40 +0000
 Subject: [PATCH] crisperwhisper: detect the language when language=auto
@@ -9,14 +9,14 @@ as openai/whisper does. Without language=auto the default stays en.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- include/engine/models/crisperwhisper/model.h  |  4 ++
+ include/engine/models/crisperwhisper/model.h  |  8 ++
  model_specs/crisperwhisper.json               |  2 +-
- src/models/crisperwhisper/session.cpp         |  8 ++-
- src/models/crisperwhisper/whisper_runtime.cpp | 61 +++++++++++++++++++
- 4 files changed, 73 insertions(+), 2 deletions(-)
+ src/models/crisperwhisper/session.cpp         |  8 +-
+ src/models/crisperwhisper/whisper_runtime.cpp | 77 ++++++++++++++++++-
+ 4 files changed, 90 insertions(+), 5 deletions(-)
 
 diff --git a/include/engine/models/crisperwhisper/model.h b/include/engine/models/crisperwhisper/model.h
-index e012e14..60638f4 100644
+index e012e14..311df91 100644
 --- a/include/engine/models/crisperwhisper/model.h
 +++ b/include/engine/models/crisperwhisper/model.h
 @@ -109,6 +109,10 @@ public:
@@ -30,6 +30,17 @@ index e012e14..60638f4 100644
  
  private:
      struct Graphs;
+@@ -118,6 +122,10 @@ private:
+     core::AttentionPreference encoder_attention_;
+     audio::WhisperLogMelExtractor frontend_;
+     std::unique_ptr<Graphs> graphs_;
++    // Encoder input left in the graphs by detect_language, so the first
++    // transcribe window over the same audio skips a second encoder pass.
++    std::vector<float> encoded_input_;
++    audio::WhisperLogMelFeatures encoded_features_;
+ };
+ 
+ std::shared_ptr<runtime::IVoiceModelLoader> make_crisperwhisper_loader();
 diff --git a/model_specs/crisperwhisper.json b/model_specs/crisperwhisper.json
 index 19adaec..dd30436 100644
 --- a/model_specs/crisperwhisper.json
@@ -70,10 +81,10 @@ index afeae80..8db8609 100644
              throw std::runtime_error("CrisperWhisper verbatimize requires audio no longer than 30 seconds");
          }
 diff --git a/src/models/crisperwhisper/whisper_runtime.cpp b/src/models/crisperwhisper/whisper_runtime.cpp
-index 4535b92..3ccdcf6 100644
+index 4535b92..0b3d551 100644
 --- a/src/models/crisperwhisper/whisper_runtime.cpp
 +++ b/src/models/crisperwhisper/whisper_runtime.cpp
-@@ -289,6 +289,67 @@ CrisperWhisperEncoderDecoderRuntime::CrisperWhisperEncoderDecoderRuntime(
+@@ -289,6 +289,69 @@ CrisperWhisperEncoderDecoderRuntime::CrisperWhisperEncoderDecoderRuntime(
  
  CrisperWhisperEncoderDecoderRuntime::~CrisperWhisperEncoderDecoderRuntime() = default;
  
@@ -108,9 +119,11 @@ index 4535b92..3ccdcf6 100644
 +    const auto max_samples = static_cast<size_t>(assets_.encoder.n_audio_ctx * 320);
 +    std::vector<float> padded(samples.begin(), samples.begin() + std::min(samples.size(), max_samples));
 +    padded.resize(max_samples, 0.0f);
-+    const auto features = frontend_.compute(padded, execution_.config().threads);
++    auto features = frontend_.compute(padded, execution_.config().threads);
 +    core::write_tensor_f32(g.features, features.values);
 +    g.encoder.compute();
++    encoded_input_ = std::move(padded);
++    encoded_features_ = std::move(features);
 +    for (size_t i = 0; i < g.keys.size(); ++i) {
 +        ggml_backend_tensor_memset(g.keys[i].tensor, 0, 0, ggml_nbytes(g.keys[i].tensor));
 +        ggml_backend_tensor_memset(g.values[i].tensor, 0, 0, ggml_nbytes(g.values[i].tensor));
@@ -141,6 +154,27 @@ index 4535b92..3ccdcf6 100644
  CrisperWhisperDecodeResult CrisperWhisperEncoderDecoderRuntime::transcribe(
      const std::vector<float> & samples, const std::vector<int32_t> & prompt, int64_t max_tokens,
      const std::string & language, double recovery_tail_sec, const std::vector<int32_t> & sibling_prompt) {
+@@ -306,9 +369,17 @@ CrisperWhisperDecodeResult CrisperWhisperEncoderDecoderRuntime::transcribe(
+     std::vector<float> padded = samples;
+     padded.resize(max_samples, 0.0f);
+     CrisperWhisperDecodeResult result;
+-    result.features = frontend_.compute(padded, execution_.config().threads);
+-    core::write_tensor_f32(g.features, result.features.values);
+-    g.encoder.compute();
++    if (!encoded_input_.empty() && padded == encoded_input_) {
++        // detect_language already encoded this window and the decoder only
++        // reads the encoder output, so reuse it.
++        result.features = std::move(encoded_features_);
++    } else {
++        result.features = frontend_.compute(padded, execution_.config().threads);
++        core::write_tensor_f32(g.features, result.features.values);
++        g.encoder.compute();
++    }
++    encoded_input_.clear();
++    encoded_features_ = {};
+     std::vector<float> logits, attention;
+     const auto * active_prompt = &prompt;
+     const auto decode_from = [&](size_t keep, std::optional<int32_t> ban_first, size_t min_new_tokens = 0,
 -- 
 2.43.0
 
