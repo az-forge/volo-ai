@@ -1,0 +1,45 @@
+name: Diag Whisper end to end (temporary, do not merge)
+on:
+  push:
+    branches: [diag/45-ram-compare]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: diagsrc
+      - uses: actions/checkout@v4
+        with:
+          ref: perf/49-whisper-audiocpp
+          path: app
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install --yes cmake espeak-ng ffmpeg
+      - name: Build the patched audio.cpp CLI as the release does
+        run: |
+          git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
+          for patch in app/patches/audiocpp/*.patch; do git -C audio.cpp apply "$GITHUB_WORKSPACE/$patch"; done
+          cd audio.cpp
+          scripts/build_linux.sh --backend cpu --model-set custom --models vieneu_v3_turbo,crisperwhisper \
+            --target audiocpp_cli --native-cpu OFF --deployment-build
+          mkdir -p "$RUNNER_TEMP/solo"
+          cp "$(find build -type f -name audiocpp_cli -print -quit)" "$RUNNER_TEMP/solo/audiocpp_cli"
+          "$RUNNER_TEMP/solo/audiocpp_cli" --list-loaders
+      - name: Clips
+        run: |
+          mkdir -p clips
+          espeak-ng -v vi -s 150 -w clips/vi_22k.wav "Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm. Trí tuệ nhân tạo đang thay đổi cách chúng ta làm việc và học tập. Trong vài năm tới, kỹ năng làm việc cùng máy tính sẽ trở nên quan trọng hơn bao giờ hết."
+          espeak-ng -v en -s 150 -w clips/en.wav "The quick brown fox jumps over the lazy dog. Volo AI turns text into natural speech on your own computer, and it can also transcribe videos into subtitles."
+          ffmpeg -loglevel error -y -i clips/vi_22k.wav -ac 1 -ar 16000 clips/vi.wav
+      - name: End to end
+        run: |
+          python -m pip install numpy huggingface_hub tqdm
+          cd "$RUNNER_TEMP" && python -I "$GITHUB_WORKSPACE/diagsrc/diag/e2e_whisper.py" "$GITHUB_WORKSPACE/app/src" "$RUNNER_TEMP/solo/audiocpp_cli" "$RUNNER_TEMP/models" "$GITHUB_WORKSPACE/clips/vi.wav" "$GITHUB_WORKSPACE/clips/en.wav" "$GITHUB_WORKSPACE/clips/vi_22k.wav"
