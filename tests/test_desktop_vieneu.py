@@ -422,6 +422,37 @@ class VieNeuSynthesisTests(VieNeuAssetFixture, unittest.TestCase):
         ):
             return self.provider.synthesize(request, [], self.outputs, output_path=output_path)
 
+    @unittest.skipIf(os.name == "nt", "the fake server is a POSIX script")
+    def test_warm_server_renders_without_running_the_cli(self):
+        from test_audiocpp_server import logged_requests, write_fake_server
+
+        write_fake_server(self.root)
+        self.addCleanup(self.provider.stop_server)
+        first = self.invoke()
+        second = self.invoke(text="Lần hai")
+        self.assertTrue(Path(first["audio_path"]).is_file())
+        self.assertTrue(Path(second["audio_path"]).is_file())
+        self.assertFalse(any("--out" in command for command in self.audio_cpp_commands))
+        requests = logged_requests(self.root)
+        self.assertEqual(len(requests), 2)
+        options = requests[0]["body"]["options"]
+        self.assertTrue(options["reference_codes_file"].endswith("ref_codes.txt"))
+        self.assertTrue(options["speaker_embedding_file"].endswith("speaker.emb.txt"))
+        self.assertEqual(requests[0]["config"]["models"][0]["family"], "vieneu_v3_turbo")
+
+    @unittest.skipIf(os.name == "nt", "the fake server is a POSIX script")
+    def test_failed_server_falls_back_to_the_cli_and_stays_off(self):
+        from test_audiocpp_server import logged_requests, write_fake_server
+
+        write_fake_server(self.root)
+        self.addCleanup(self.provider.stop_server)
+        with patch.dict("os.environ", {"FAKE_AUDIOCPP_FAIL": "1"}):
+            result = self.invoke()
+            self.invoke()
+        self.assertTrue(Path(result["audio_path"]).is_file())
+        self.assertEqual(len(logged_requests(self.root)), 1)
+        self.assertEqual(sum("--out" in command for command in self.audio_cpp_commands), 2)
+
     def test_preset_uses_manifest_assets_and_writes_48khz(self):
         result = self.invoke()
         info = sf.info(result["audio_path"])

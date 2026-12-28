@@ -1,3 +1,4 @@
+import os
 import sys
 import tempfile
 import unittest
@@ -171,6 +172,8 @@ class SidecarBuildTests(unittest.TestCase):
             ffmpeg.write_bytes(b"ffmpeg")
             audiocpp = root / "audiocpp_cli"
             audiocpp.write_bytes(b"audio.cpp")
+            audiocpp_server = root / "audiocpp_server"
+            audiocpp_server.write_bytes(b"audio.cpp server")
             onedir = root / "build" / "sidecar-dist" / "tts-sidecar" / "tts-sidecar"
             (onedir / "_internal").mkdir(parents=True)
             (onedir / "tts-sidecar").write_bytes(b"sidecar")
@@ -196,6 +199,8 @@ class SidecarBuildTests(unittest.TestCase):
                         str(ffmpeg),
                         "--audiocpp",
                         str(audiocpp),
+                        "--audiocpp-server",
+                        str(audiocpp_server),
                     ],
                 ),
             ):
@@ -232,6 +237,9 @@ class SidecarBuildTests(unittest.TestCase):
             self.assertEqual(
                 (staged / "audiocpp-cli-x86_64-unknown-linux-gnu").read_bytes(), b"audio.cpp"
             )
+            server = staged / "audiocpp-server-x86_64-unknown-linux-gnu"
+            self.assertEqual(server.read_bytes(), b"audio.cpp server")
+            self.assertTrue(os.access(server, os.X_OK))
 
     def test_builder_names_windows_executables(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -219,7 +219,7 @@ jobs:
           cmake -S audio.cpp -B audio.cpp/build/macos-metal-release "${cmake_args[@]}"
           cmake --build audio.cpp/build/macos-metal-release \
             --parallel "$(sysctl -n hw.logicalcpu)" \
-            --target audiocpp_cli
+            --target audiocpp_cli audiocpp_server
 
       - name: Build audio.cpp CLI on Linux
         if: matrix.os == 'linux'
@@ -231,20 +231,23 @@ jobs:
             --model-set custom \
             --models vieneu_v3_turbo \
             --target audiocpp_cli \
+            --target audiocpp_server \
             --native-cpu OFF
 
       - name: Build audio.cpp CLI on Windows
         if: matrix.os == 'windows'
         shell: pwsh
         run: |
-          & .\audio.cpp\scripts\build_windows.ps1 `
-            -Preset windows-cpu-release `
-            -ModelSet custom `
-            -Models "vieneu_v3_turbo" `
-            -Target audiocpp_cli `
-            -CpuArch baseline
-          if ($LASTEXITCODE -ne 0) {
-            throw "audio.cpp build failed with exit code $LASTEXITCODE"
+          foreach ($target in @("audiocpp_cli", "audiocpp_server")) {
+            & .\audio.cpp\scripts\build_windows.ps1 `
+              -Preset windows-cpu-release `
+              -ModelSet custom `
+              -Models "vieneu_v3_turbo" `
+              -Target $target `
+              -CpuArch baseline
+            if ($LASTEXITCODE -ne 0) {
+              throw "audio.cpp $target build failed with exit code $LASTEXITCODE"
+            }
           }
 
       - name: Install Python desktop dependencies
@@ -301,9 +304,15 @@ jobs:
             echo "audio.cpp did not produce audiocpp_cli" >&2
             exit 1
           fi
+          audiocpp_server="$(find audio.cpp/build -type f -name audiocpp_server -print -quit)"
+          if [[ -z "$audiocpp_server" ]]; then
+            echo "audio.cpp did not produce audiocpp_server" >&2
+            exit 1
+          fi
           python scripts/build_sidecar.py \
             --ffmpeg "$(command -v ffmpeg)" \
             --audiocpp "$audiocpp_cli" \
+            --audiocpp-server "$audiocpp_server" \
             --target "$TARGET_TRIPLE"
 
       - name: Smoke-test the packaged sidecar on macOS and Linux
@@ -327,7 +336,12 @@ jobs:
             throw "Real ffmpeg.exe not found under $env:ChocolateyInstall\lib\ffmpeg\tools; the chocolatey\bin ShimGen launcher cannot be bundled"
           }
           Write-Host "Bundling FFmpeg from $ffmpeg"
-          python scripts\build_sidecar.py --ffmpeg "$ffmpeg" --audiocpp "$audiocppCli" --target $env:TARGET_TRIPLE
+          $audiocppServer = Get-ChildItem -Path audio.cpp\build -Recurse -File -Filter audiocpp_server.exe |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $audiocppServer) {
+            throw "audio.cpp did not produce audiocpp_server.exe"
+          }
+          python scripts\build_sidecar.py --ffmpeg "$ffmpeg" --audiocpp "$audiocppCli" --audiocpp-server "$audiocppServer" --target $env:TARGET_TRIPLE
           if ($LASTEXITCODE -ne 0) { throw "Sidecar packaging failed" }
 
       - name: Smoke-test the packaged sidecar on Windows

@@ -144,6 +144,23 @@ def _check_bundled_audiocpp(sidecar_dir: Path) -> int:
         )
         return 1
     print(f"bundled audio.cpp CLI: {audiocpp.name}")
+    server = audiocpp.with_name(audiocpp.name.replace("audiocpp-cli-", "audiocpp-server-", 1))
+    if server.is_file():
+        try:
+            check = subprocess.run(
+                [str(server), "--help"], capture_output=True, text=True, timeout=60
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            print(f"smoke_sidecar: bundled audio.cpp server failed to launch: {exc}", file=sys.stderr)
+            return 1
+        if check.returncode != 0:
+            detail = check.stderr.strip() or check.stdout.strip()
+            print(
+                f"smoke_sidecar: bundled audio.cpp server failed to launch: {detail}",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"bundled audio.cpp server: {server.name}")
     return 0
 
 
