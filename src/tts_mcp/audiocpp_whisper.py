@@ -86,6 +86,31 @@ def words_to_chunks(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return chunks
 
 
+def _bare(token: str) -> str:
+    return "".join(ch for ch in token if ch.isalnum()).casefold()
+
+
+def restore_punctuation(words: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
+    """Give timed words the punctuation of the transcript text.
+
+    audio.cpp's word timestamps drop punctuation that the text keeps, and
+    subtitle cues break at sentence ends, so match each word to the next
+    transcript token with the same letters and take that token's spelling.
+    """
+    tokens = text.split()
+    at = 0
+    restored = []
+    for item in words:
+        word = str(item.get("word") or "").strip()
+        bare = _bare(word)
+        for index in range(at, min(at + 4, len(tokens))):
+            if bare and _bare(tokens[index]) == bare:
+                word, at = tokens[index], index + 1
+                break
+        restored.append({**item, "word": word})
+    return restored
+
+
 class AudioCppWhisper:
     """Download the Whisper GGUF and transcribe through the audio.cpp CLI."""
 
@@ -332,7 +357,7 @@ class AudioCppWhisper:
                 except (KeyError, TypeError, ValueError) as exc:
                     raise AudioCppWhisperError("audio.cpp wrote invalid word timestamps") from exc
                 parsed.append({"word": item.get("word", ""), "start": start, "end": end})
-            result["chunks"] = words_to_chunks(parsed)
+            result["chunks"] = words_to_chunks(restore_punctuation(parsed, text))
         return result
 
     def pipeline(self, fallback: Callable[[], Any]) -> WhisperPipe:

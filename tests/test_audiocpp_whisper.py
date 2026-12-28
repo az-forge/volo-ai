@@ -15,6 +15,7 @@ from tts_mcp.audiocpp_whisper import (
     AudioCppWhisper,
     AudioCppWhisperError,
     WhisperPipe,
+    restore_punctuation,
     words_to_chunks,
 )
 
@@ -87,6 +88,22 @@ class WordsToChunksTests(unittest.TestCase):
             self.assertLessEqual(end - start, 7.0)
         joined = " ".join(chunk["text"] for chunk in chunks)
         self.assertEqual(joined.split(), [w["word"] for w in words])
+
+    def test_restores_punctuation_from_the_transcript(self):
+        words = [
+            {"word": "Hà", "start": 0.0, "end": 0.3},
+            {"word": "Nội", "start": 0.3, "end": 0.6},
+            {"word": "đẹp", "start": 0.6, "end": 0.9},
+            {"word": "Volo", "start": 1.0, "end": 1.2},
+        ]
+        restored = restore_punctuation(words, "Hà Nội, đẹp. Volo AI")
+        self.assertEqual([w["word"] for w in restored], ["Hà", "Nội,", "đẹp.", "Volo"])
+        self.assertEqual(restored[2]["start"], 0.6)
+        self.assertEqual([c["text"] for c in words_to_chunks(restored)], ["Hà Nội, đẹp.", "Volo"])
+
+    def test_unmatched_words_keep_their_spelling(self):
+        restored = restore_punctuation([{"word": "xin", "start": 0, "end": 1}], "chào bạn.")
+        self.assertEqual(restored[0]["word"], "xin")
 
     def test_skips_empty_words(self):
         self.assertEqual(words_to_chunks([{"word": " ", "start": 0, "end": 1}]), [])

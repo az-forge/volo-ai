@@ -276,7 +276,8 @@ Evidence: `src/tts_mcp/transcribe.py`, `src/tts_mcp/desktop.py`, `tests/test_des
    audio.cpp build carries `patches/audiocpp/0001-crisperwhisper-detect-language.patch`,
    which adds `language=auto`: one decoder step after `<|startoftranscript|>`
    picks the highest-scoring language token, as openai/whisper does, and the
-   first window reuses that encoder pass. Word timestamps become chunks that
+   first window reuses that encoder pass. Word timestamps take the
+   transcript's punctuation (audio.cpp drops it from words) and become chunks that
    end at sentence punctuation, a pause over 1 s, or 7 s. The run is a
    separate process, so renders do not wait on it. When the GGUF or CLI is
    missing or a run fails (the CLI is then not retried until it changes),
