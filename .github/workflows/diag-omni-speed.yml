@@ -1,0 +1,80 @@
+name: Diag OmniVoice audio.cpp speed (temporary, do not merge)
+on:
+  push:
+    branches: [diag/45-ram-compare]
+permissions:
+  contents: read
+jobs:
+  speed:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+          - os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    env:
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      REF_TEXT: "Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử, với nhiều đền chùa, phố cổ và hồ nước. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm rồi ăn phở hoặc bánh cuốn trước khi đi làm."
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: diagsrc
+      - uses: actions/checkout@v4
+        with:
+          ref: beta
+          path: app
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Tools
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update && sudo apt-get install --yes cmake; lscpu | grep -i "model name\|flags" | cut -c1-300; else brew install cmake; sysctl -n machdep.cpu.brand_string; fi
+      - name: Build patched audio.cpp server variants
+        run: |
+          git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
+          for patch in app/patches/audiocpp/*.patch diagsrc/diag/0002-omnivoice-reference-tokens.patch; do
+            git -C audio.cpp apply "$GITHUB_WORKSPACE/$patch"
+          done
+          common="-DCMAKE_BUILD_TYPE=Release -DENGINE_ENABLE_CUDA=OFF -DENGINE_ENABLE_VULKAN=OFF -DENGINE_ENABLE_OPENMP=OFF -DGGML_OPENMP=OFF -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=omnivoice -DAUDIOCPP_DEPLOYMENT_BUILD=ON"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            variants="native:-DENGINE_ENABLE_METAL=ON;-DGGML_METAL_EMBED_LIBRARY=ON"
+          else
+            variants="baseline:-DENGINE_ENABLE_METAL=OFF;-DGGML_NATIVE=OFF avx2:-DENGINE_ENABLE_METAL=OFF;-DGGML_NATIVE=OFF;-DGGML_AVX=ON;-DGGML_AVX2=ON;-DGGML_FMA=ON;-DGGML_F16C=ON native:-DENGINE_ENABLE_METAL=OFF;-DGGML_NATIVE=ON"
+          fi
+          mkdir -p "$RUNNER_TEMP/bin"
+          for v in $variants; do
+            name="${v%%:*}"; flags="${v#*:}"; flags="${flags//;/ }"
+            cmake -S audio.cpp -B "audio.cpp/build/$name" $common $flags
+            cmake --build "audio.cpp/build/$name" --parallel 4 --target audiocpp_server
+            cp "audio.cpp/build/$name/bin/audiocpp_server" "$RUNNER_TEMP/bin/audiocpp_server-$name"
+          done
+          ls -la "$RUNNER_TEMP/bin"
+      - name: Python, app and models
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+              -c app/requirements-linux-cpu.txt -e ./app huggingface_hub psutil
+          else
+            python -m pip install -e ./app huggingface_hub psutil
+          fi
+          python audio.cpp/tools/model_manager_v2.py install omnivoice_q8_0 --models-root "$RUNNER_TEMP/models"
+      - name: Save a prompt with PyTorch, export it without
+        env:
+          TTS_MCP_DATA_DIR: ${{ runner.temp }}/data
+          TTS_MCP_AUDIOCPP_WHISPER: "0"
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          python diagsrc/diag/make_prompt.py "$GITHUB_WORKSPACE/app/src" "$RUNNER_TEMP/out" "$GITHUB_WORKSPACE/diagsrc/diag/ref-linh-vi.wav" "$REF_TEXT"
+      - name: Warm server timings
+        run: |
+          rms=$(python -c "import json;print(json.load(open('$RUNNER_TEMP/out/prompt.json'))['ref_rms'])")
+          model="$RUNNER_TEMP/models/OmniVoice-GGUF/omnivoice-q8_0.gguf"
+          for server in "$RUNNER_TEMP"/bin/audiocpp_server-*; do
+            name="${server##*-}"
+            if [ "$RUNNER_OS" = "macOS" ]; then backends="metal cpu"; else backends="cpu"; fi
+            for backend in $backends; do
+              python diagsrc/diag/omni_speed.py "$name" "$server" "$model" "$backend" "$RUNNER_TEMP/out/prompt.tokens" "$REF_TEXT" "$rms" "$RUNNER_TEMP/out" || echo "failed $name $backend"
+            done
+          done

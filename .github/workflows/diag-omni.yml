@@ -1,7 +1,6 @@
 name: Diag OmniVoice PyTorch vs audio.cpp (temporary, do not merge)
 on:
-  push:
-    branches: [diag/45-ram-compare]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -70,7 +69,10 @@ jobs:
             "Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử, với nhiều đền chùa, phố cổ và hồ nước. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm rồi ăn phở hoặc bánh cuốn trước khi đi làm." || echo "torch failed"
       - name: audio.cpp OmniVoice
         run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then backends="metal cpu"; else backends="cpu"; fi
+          for backend in $backends; do
           python diagsrc/diag/omni_compare.py acpp "$RUNNER_TEMP/bin" "$RUNNER_TEMP/models" "$RUNNER_TEMP/out" "$GITHUB_WORKSPACE/diagsrc/diag/ref-linh-vi.wav" \
-            "Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử, với nhiều đền chùa, phố cổ và hồ nước. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm rồi ăn phở hoặc bánh cuốn trước khi đi làm." || echo "acpp failed"
+            "Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử, với nhiều đền chùa, phố cổ và hồ nước. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm rồi ăn phở hoặc bánh cuốn trước khi đi làm." $backend || echo "acpp failed"
+          done
       - name: Score with Whisper and print samples
         run: python diagsrc/diag/omni_compare.py score "$RUNNER_TEMP/bin" "$RUNNER_TEMP/models" "$RUNNER_TEMP/out"

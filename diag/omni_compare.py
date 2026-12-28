@@ -87,7 +87,7 @@ def timed(command):
 def run_acpp(bin_dir, models, out, ref_wav, ref_text):
     cli = Path(bin_dir) / "audiocpp_cli"
     out = Path(out)
-    backend = "metal" if sys.platform == "darwin" else "cpu"
+    backend = sys.argv[7] if len(sys.argv) > 7 else ("metal" if sys.platform == "darwin" else "cpu")
     tokens = out / "prompt.tokens"
     prompt_text = None
     if (out / "prompt.pt").is_file():
@@ -110,14 +110,15 @@ def run_acpp(bin_dir, models, out, ref_wav, ref_text):
                     "--request-option", f"reference_tokens_file={tokens}",
                     "--request-option", f"reference_rms={prompt_rms}"]))
             for kind, extra in variants:
-                name = f"acpp-{quant}-{kind}-{lang}.wav"
+                name = f"acpp-{quant}-{backend}-{kind}-{lang}.wav"
                 command = [str(cli), "--task", "tts", "--family", "omnivoice", "--model", str(model),
                            "--backend", backend, "--text", text, "--language", lang,
                            "--seed", "1234", "--out", str(out / name), *extra]
                 seconds, rss, done = timed(command)
                 emit({"way": f"acpp-{quant}", "step": name, "s": round(seconds, 1),
                       "peak_rss_gb": rss and round(rss, 2), "ok": done.returncode == 0,
-                      "err": ((done.stdout or "")[-300:] + " | " + (done.stderr or "")[:700]) if done.returncode else ""})
+                      "err": "\n".join(line for line in (done.stderr or "").splitlines()
+                                        if "failed" in line or "error" in line.lower())[-500:] if done.returncode else ""})
 
 
 def wer(ref, hyp):
@@ -137,7 +138,7 @@ def wer(ref, hyp):
 def run_score(bin_dir, models, out):
     cli = Path(bin_dir) / "audiocpp_cli"
     whisper = Path(models) / "whisper-large-v3-turbo-GGUF" / "whisper-large-v3-turbo-q8_0.gguf"
-    backend = "metal" if sys.platform == "darwin" else "cpu"
+    backend = "cpu"  # the paravirtual runner GPU lacks ops Whisper needs
     for wav in sorted(Path(out).glob("*.wav")):
         lang = wav.stem.rsplit("-", 1)[-1]
         text_out = wav.with_suffix(".txt")
