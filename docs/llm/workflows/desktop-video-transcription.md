@@ -40,7 +40,7 @@ Evidence: `src/tts_mcp/transcribe.py`, `tests/test_desktop.py`
 
 ### DVT-local-model-reuse
 
-The sidecar SHALL verify `engine.model_status()` before any lazy model access for the Whisper source and reuse the already-loaded OmniVoice Whisper ASR pipeline for timestamped chunks without loading a second ASR model or triggering model downloads.
+The sidecar SHALL verify `engine.model_status()` before any lazy model access for the Whisper source and run the engine's single shared Whisper ASR pipeline for timestamped chunks, loading Whisper without OmniVoice when it is not resident, without loading a second ASR model or triggering model downloads.
 
 #### Scenario: model not ready
 
