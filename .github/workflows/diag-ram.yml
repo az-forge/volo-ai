@@ -27,7 +27,7 @@ jobs:
           python-version: "3.11"
       - name: Tools
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update && sudo apt-get install --yes cmake espeak-ng time; else brew install cmake; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update && sudo apt-get install --yes cmake espeak-ng time ffmpeg; else brew install cmake; fi
       - name: Build audio.cpp v0.9.9 CLI and server
         run: |
           git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
