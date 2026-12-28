@@ -419,7 +419,17 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
    VieNeu behind the provider's synthesis lock. A `cancel` request aborts a
    synthesis that is still waiting for its provider lock and answers
    `cancelled`; a render that already holds the lock completes uninterrupted.
-   The provider phonemizes text and invokes `audiocpp_cli` with its `tts` task.
+   The provider phonemizes text and, when an `audiocpp_server` executable sits
+   beside the CLI (`audiocpp-server-<target>` in desktop builds,
+   `TTS_MCP_AUDIOCPP_SERVER_PATH` to override, `TTS_MCP_AUDIOCPP_SERVER=0` to
+   turn it off), sends the request to that warm server on `127.0.0.1` so the
+   model stays loaded between renders (`audiocpp_server.AudioCppServer`). The
+   server stops after `TTS_MCP_IDLE_UNLOAD_SECONDS` idle seconds and with the
+   sidecar (a shell watchdog on macOS and Linux, a kill-on-close job object on
+   Windows). If the server fails to start or returns an error, that render
+   falls back to the CLI and the server stays off until its binary or the
+   model file changes. Otherwise the provider invokes `audiocpp_cli` with its
+   `tts` task.
    On macOS it prefers `--backend metal` when the CLI's `--version` `backends:`
    line lists Metal, and retries once with `--backend cpu` when the Metal
    render fails or leaves a missing or invalid WAV; other platforms and
@@ -469,8 +479,9 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
   both. Complete provider assets are skipped by each provider's readiness check.
 - Reference files are normalized by FFmpeg to mono, 48 kHz PCM WAV in a
   temporary directory. The temporary file is removed after the CLI call.
-- Each VieNeu synthesis starts the bundled or configured `audiocpp_cli`,
-  preferring its Metal backend on macOS with one CPU retry.
+- Each VieNeu synthesis uses the warm `audiocpp_server` when it is bundled,
+  and otherwise starts the bundled or configured `audiocpp_cli`, preferring
+  its Metal backend on macOS with one CPU retry.
   The desktop release stages the native binary beside the Python sidecar. The
   frozen sidecar restores pre-launch library-path environment values at
   startup so spawned helpers such as FFmpeg and `audiocpp_cli` resolve their

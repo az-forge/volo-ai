@@ -121,7 +121,10 @@ runs on CPU otherwise. When it is unset, the server uses the CLI bundled with
 an installed Volo AI app (`~/Applications` or `/Applications` on macOS,
 `%LOCALAPPDATA%` or `%ProgramFiles%` on Windows, the `.deb`/`.rpm` install
 under `/usr/lib` on Linux), then `audiocpp_cli` on `PATH`. The Linux AppImage
-has no fixed path, so set the variable there. Set `TTS_MCP_FFMPEG_PATH` when FFmpeg is not on
+has no fixed path, so set the variable there. When an `audiocpp_server` (or
+`audiocpp-server-<target>`) executable sits beside that CLI, VieNeu keeps the
+model loaded in it between requests; set `TTS_MCP_AUDIOCPP_SERVER=0` to always
+use the CLI. Set `TTS_MCP_FFMPEG_PATH` when FFmpeg is not on
 `PATH`; VieNeu needs it for reference-audio cloning, and MP3 export also needs
 FFmpeg.
 

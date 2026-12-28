@@ -411,6 +411,11 @@ def main() -> int:
         help="audio.cpp audiocpp_cli executable to bundle beside the sidecar",
     )
     parser.add_argument(
+        "--audiocpp-server",
+        type=Path,
+        help="audio.cpp audiocpp_server executable to bundle beside the sidecar",
+    )
+    parser.add_argument(
         "--target", default=None, help="Rust target triple; defaults to the current host"
     )
     parser.add_argument("--sidecar-name", default="tts-sidecar", help="PyInstaller executable name")
@@ -442,6 +447,9 @@ def main() -> int:
     audiocpp = args.audiocpp.resolve() if args.audiocpp else None
     if audiocpp is not None and not audiocpp.is_file():
         parser.error(f"audio.cpp CLI executable not found: {audiocpp}")
+    audiocpp_server = args.audiocpp_server.resolve() if args.audiocpp_server else None
+    if audiocpp_server is not None and not audiocpp_server.is_file():
+        parser.error(f"audio.cpp server executable not found: {audiocpp_server}")
 
     target = args.target or host_triple()
     if "windows" in target:
@@ -552,6 +560,12 @@ def main() -> int:
         if not audiocpp_destination.name.endswith(".exe"):
             audiocpp_destination.chmod(audiocpp_destination.stat().st_mode | 0o111)
         print(audiocpp_destination)
+    if audiocpp_server is not None:
+        server_destination = destination / f"audiocpp-server-{target}{extension}"
+        shutil.copy2(audiocpp_server, server_destination)
+        if not server_destination.name.endswith(".exe"):
+            server_destination.chmod(server_destination.stat().st_mode | 0o111)
+        print(server_destination)
     if target.endswith("-linux-gnu") and output_dir == SIDECAR_DIR.resolve():
         _prepare_linux_bundle_dependencies(destination)
     if target.endswith("apple-darwin"):

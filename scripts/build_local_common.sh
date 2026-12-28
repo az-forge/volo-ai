@@ -225,13 +225,13 @@ audiocpp_ps_command() {
   # Emit the PowerShell -Command text for the audio.cpp CLI build. Single
   # quotes in the script path are doubled, PowerShell's escape for a literal
   # quote inside a single-quoted string.
-  local ps1q
+  local ps1q target="${2:-audiocpp_cli}"
   ps1q="$(printf '%s' "$1" | sed "s/'/''/g")"
-  printf '%s' "& '$ps1q' -Preset windows-cpu-release -ModelSet custom -Models 'vieneu_v3_turbo' -Target audiocpp_cli -CpuArch baseline; if (-not \$?) { exit 1 }; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
+  printf '%s' "& '$ps1q' -Preset windows-cpu-release -ModelSet custom -Models 'vieneu_v3_turbo' -Target ${target} -CpuArch baseline; if (-not \$?) { exit 1 }; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 }
 
 build_audiocpp() {
-  info "Building audio.cpp CLI (${AUDIOCPP_TAG}, vieneu_v3_turbo)"
+  info "Building audio.cpp CLI and server (${AUDIOCPP_TAG}, vieneu_v3_turbo)"
   case "$LOCAL_BUILD_OS" in
     macos)
       # Metal with the embedded library keeps CPU and needs no external shader
@@ -242,11 +242,11 @@ build_audiocpp() {
         -DENGINE_ENABLE_OPENMP=OFF -DGGML_OPENMP=OFF \
         -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=vieneu_v3_turbo
       cmake --build "$AUDIOCPP_DIR/build/macos-metal-release" \
-        --parallel "$(sysctl -n hw.logicalcpu)" --target audiocpp_cli ;;
+        --parallel "$(sysctl -n hw.logicalcpu)" --target audiocpp_cli audiocpp_server ;;
     linux)
       (cd "$AUDIOCPP_DIR" && bash scripts/build_linux.sh \
         --backend cpu --model-set custom --models vieneu_v3_turbo \
-        --target audiocpp_cli --native-cpu OFF) ;;
+        --target audiocpp_cli --target audiocpp_server --native-cpu OFF) ;;
     windows)
       local ps ps1
       ps="$(pick_powershell)"
@@ -255,8 +255,11 @@ build_audiocpp() {
       ps1="$(cygpath -w "$ps1")"
       # -Command propagates $?/$LASTEXITCODE like the release workflow's check;
       # plain '-File' can swallow a failing native build.
-      "$ps" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \
-        "$(audiocpp_ps_command "$ps1")" ;;
+      local target
+      for target in audiocpp_cli audiocpp_server; do
+        "$ps" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \
+          "$(audiocpp_ps_command "$ps1" "$target")" || return 1
+      done ;;
   esac
 }
 
@@ -274,17 +277,31 @@ find_audiocpp_cli() {
   printf '%s' "$found"
 }
 
+find_audiocpp_server() {
+  # The server keeps VieNeu loaded between renders; without it the app falls
+  # back to the CLI, so a missing server is not fatal here.
+  local cli
+  cli="$(find_audiocpp_cli)"
+  local server="${cli/audiocpp_cli/audiocpp_server}"
+  [[ -f "$server" ]] && printf '%s' "$server"
+  return 0
+}
+
 stage_sidecar() {
-  local audiocpp_bin ffmpeg_bin
+  local audiocpp_bin audiocpp_server_bin ffmpeg_bin
+  local server_args=()
   audiocpp_bin="$(find_audiocpp_cli)"
+  audiocpp_server_bin="$(find_audiocpp_server)"
   ffmpeg_bin="$FFMPEG_BIN"
   if [[ "$LOCAL_BUILD_OS" == "windows" ]]; then
     audiocpp_bin="$(cygpath -w "$audiocpp_bin")"
     ffmpeg_bin="$(cygpath -w "$ffmpeg_bin")"
+    [[ -n "$audiocpp_server_bin" ]] && audiocpp_server_bin="$(cygpath -w "$audiocpp_server_bin")"
   fi
+  [[ -n "$audiocpp_server_bin" ]] && server_args=(--audiocpp-server "$audiocpp_server_bin")
   info "Packaging desktop sidecar for $(target_triple)"
   "$VENV_PYTHON" scripts/build_sidecar.py \
-    --ffmpeg "$ffmpeg_bin" --audiocpp "$audiocpp_bin" --target "$(target_triple)"
+    --ffmpeg "$ffmpeg_bin" --audiocpp "$audiocpp_bin" ${server_args[@]+"${server_args[@]}"} --target "$(target_triple)"
   info "Smoke-testing staged sidecar at ${SIDECAR_DIR}"
   "$VENV_PYTHON" scripts/smoke_sidecar.py "$SIDECAR_DIR"
 }

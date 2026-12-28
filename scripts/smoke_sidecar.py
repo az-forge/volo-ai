@@ -144,6 +144,23 @@ def _check_bundled_audiocpp(sidecar_dir: Path) -> int:
         )
         return 1
     print(f"bundled audio.cpp CLI: {audiocpp.name}")
+    server = audiocpp.with_name(audiocpp.name.replace("audiocpp-cli-", "audiocpp-server-", 1))
+    if server.is_file():
+        try:
+            check = subprocess.run(
+                [str(server), "--help"], capture_output=True, text=True, timeout=60
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            print(f"smoke_sidecar: bundled audio.cpp server failed to launch: {exc}", file=sys.stderr)
+            return 1
+        if check.returncode != 0:
+            detail = check.stderr.strip() or check.stdout.strip()
+            print(
+                f"smoke_sidecar: bundled audio.cpp server failed to launch: {detail}",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"bundled audio.cpp server: {server.name}")
     return 0
 
 
@@ -369,6 +386,21 @@ def main() -> int:
                 if problem is not None:
                     return fail(f"{problem} ({audio_path})")
                 print(f"synthesize reply in {time.perf_counter() - step:.3f}s")
+                if any(sidecar_dir.glob("audiocpp-server-*")):
+                    # A bundled server must actually serve the render; the CLI
+                    # fallback would hide a broken server build.
+                    stderr_file.flush()
+                    log = stderr_log.read_text(encoding="utf-8", errors="replace")
+                    if "audio.cpp server unavailable" in log:
+                        return fail("the bundled audio.cpp server did not serve the render")
+                    step = time.perf_counter()
+                    synth_request["id"] = "4"
+                    proc.stdin.write(json.dumps(synth_request, ensure_ascii=False) + "\n")
+                    proc.stdin.flush()
+                    reply = _read_reply(lines, deadline, request_id="4")
+                    if reply is None or reply.get("ok") is not True:
+                        return fail(f"expected an ok warm synthesize reply, got {reply!r}")
+                    print(f"warm synthesize reply in {time.perf_counter() - step:.3f}s")
 
             step = time.perf_counter()
             proc.stdin.close()
