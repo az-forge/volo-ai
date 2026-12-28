@@ -51,10 +51,28 @@ jobs:
           mkdir -p samples
           python diagsrc/diag/fp16_samples.py pr/src fp32 samples
           python diagsrc/diag/fp16_samples.py pr/src fp16 samples
+      - name: Whisper fp32 vs fp16 on Vietnamese clips
+        run: |
+          printf '%s' "Xin chào, đây là bản thử giọng đọc của Volo AI. Hôm nay trời đẹp, mình đi uống cà phê nhé." > samples/omnivoice-vi.txt
+          long="Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử, với nhiều đền chùa, phố cổ và hồ nước. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm rồi ăn phở hoặc bánh cuốn trước khi đi làm."
+          printf '%s' "$long" > samples/say-linh-vi.txt
+          clips="samples/omnivoice-vi-fp32.wav=samples/omnivoice-vi.txt"
+          if say -v '?' | grep -q '^Linh '; then
+            say -v Linh -o samples/say-linh-vi.aiff "$long"
+            afconvert -f WAVE -d LEI16@16000 -c 1 samples/say-linh-vi.aiff samples/say-linh-vi.wav
+            clips="$clips samples/say-linh-vi.wav=samples/say-linh-vi.txt"
+          else
+            echo "macOS Vietnamese voice Linh not installed"
+          fi
+          python diagsrc/diag/whisper_dtype.py "$TTS_MCP_DATA_DIR/models/whisper-large-v3-turbo" samples $clips
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: omnivoice-fp16-vs-fp32
-          path: samples/*.wav
+          path: |
+            samples/*.wav
+            samples/*.json
+            samples/*.txt
       - name: Measure
         if: false
         env:
