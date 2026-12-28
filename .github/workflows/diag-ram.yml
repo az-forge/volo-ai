@@ -1,98 +1,79 @@
-name: Diag RAM compare (temporary, do not merge)
+name: Diag audio.cpp server and ASR (temporary, do not merge)
 on:
   push:
     branches: [diag/45-ram-compare]
 permissions:
   contents: read
 jobs:
-  compare:
+  bench:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15]
+        include:
+          - os: macos-15
+            backend: metal
+          - os: ubuntu-24.04
+            backend: cpu
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
-      TTS_MCP_DATA_DIR: ${{ github.workspace }}/data
       HF_HUB_DISABLE_PROGRESS_BARS: "1"
     steps:
       - uses: actions/checkout@v4
         with:
           path: diagsrc
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          path: base
-      - uses: actions/checkout@v4
-        with:
-          ref: perf/45-lazy-whisper-idle-release
-          path: pr
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install engine dependencies
+      - name: Tools
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update && sudo apt-get install --yes cmake espeak-ng time; else brew install cmake; fi
+      - name: Build audio.cpp v0.9.9 CLI and server
+        run: |
+          git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            extra="-DENGINE_ENABLE_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON"
+          else
+            extra="-DENGINE_ENABLE_METAL=OFF -DGGML_NATIVE=OFF"
+          fi
+          cmake -S audio.cpp -B audio.cpp/build/rel -DCMAKE_BUILD_TYPE=Release \
+            -DENGINE_ENABLE_CUDA=OFF -DENGINE_ENABLE_VULKAN=OFF -DENGINE_ENABLE_OPENMP=OFF -DGGML_OPENMP=OFF \
+            $extra -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS="vieneu_v3_turbo,crisperwhisper,cohere_asr2"
+          cmake --build audio.cpp/build/rel --parallel 4 --target audiocpp_cli audiocpp_server
+          ls -la audio.cpp/build/rel/bin
+      - name: Install models and Python packages
+        run: |
+          python -m pip install huggingface_hub psutil "vieneu==3.8.7"
+          for p in vieneu_v3_turbo_q8_0 whisper_large_v3_turbo_q8_0 cohere_transcribe_2_nano_q8_0 cohere_transcribe_2_q8_0; do
+            python audio.cpp/tools/model_manager_v2.py install $p --models-root models || echo "install failed $p"
+          done
+          du -sh models/* || true
+          find models -name "*.gguf" -exec ls -la {} \;
+      - name: Make clips
+        run: |
+          mkdir -p clips
+          vi1="Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử, với nhiều đền chùa, phố cổ và hồ nước. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm rồi ăn phở hoặc bánh cuốn trước khi đi làm."
+          vi2="Trí tuệ nhân tạo đang thay đổi cách chúng ta làm việc và học tập. Nhiều công ty ở Việt Nam đã bắt đầu dùng trợ lý ảo để trả lời khách hàng, viết báo cáo và dịch tài liệu. Tuy nhiên, các chuyên gia cho rằng con người vẫn cần kiểm tra lại kết quả, vì máy móc đôi khi vẫn mắc lỗi. Trong vài năm tới, kỹ năng làm việc cùng máy tính sẽ trở nên quan trọng hơn bao giờ hết."
+          en1="The quick brown fox jumps over the lazy dog. Volo AI turns text into natural speech on your own computer, and it can also transcribe videos into subtitles."
+          printf '%s' "$vi1" > clips/vi1.txt; printf '%s' "$vi2" > clips/vi2.txt; printf '%s' "$en1" > clips/en1.txt
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            say -v Linh -o clips/vi1.aiff "$vi1"; say -v Linh -o clips/vi2.aiff "$vi2"; say -v Samantha -o clips/en1.aiff "$en1"
+            for c in vi1 vi2 en1; do afconvert -f WAVE -d LEI16@16000 -c 1 clips/$c.aiff clips/$c.wav; done
+          else
+            espeak-ng -v vi -s 150 -w clips/vi1_22k.wav "$vi1"; espeak-ng -v vi -s 150 -w clips/vi2_22k.wav "$vi2"; espeak-ng -v en -s 150 -w clips/en1_22k.wav "$en1"
+            for c in vi1 vi2 en1; do python -c "import sys,wave; print(sys.argv[1])" $c; ffmpeg -loglevel error -y -i clips/${c}_22k.wav -ac 1 -ar 16000 clips/$c.wav; done
+          fi
+          ls -la clips
+      - name: VieNeu CLI vs warm server
+        run: python diagsrc/diag/acpp_bench.py vieneu audio.cpp/build/rel/bin models ${{ matrix.backend }} "$RUNNER_TEMP/bench.jsonl" || echo "vieneu bench failed"
+      - name: ASR with audio.cpp
+        run: python diagsrc/diag/acpp_bench.py asr audio.cpp/build/rel/bin models ${{ matrix.backend }} "$RUNNER_TEMP/bench.jsonl" clips/vi1.wav=clips/vi1.txt clips/vi2.wav=clips/vi2.txt clips/en1.wav=clips/en1.txt || echo "asr bench failed"
+      - name: ASR with current Python Whisper
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-              -c pr/requirements-linux-cpu.txt -e ./pr psutil
+            python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.10.0+cpu" "torchaudio==2.10.0+cpu" "transformers==5.27.1" soundfile
           else
-            python -m pip install -e ./pr psutil
+            python -m pip install "torch" "torchaudio" "transformers==5.27.1" soundfile
           fi
-          python -m pip list | grep -Ei "^(torch|torchaudio|transformers|omnivoice) "
-          free -g 2>/dev/null || sysctl hw.memsize
-      - uses: actions/cache@v4
-        with:
-          path: data/models
-          key: volo-models-omnivoice-whisper-v1
-      - name: Download models
-        run: python -c "import sys; sys.path.insert(0,'pr/src'); from tts_mcp.engine import Engine; print(Engine().ensure_model())"
-      - name: OmniVoice fp32 vs fp16 samples
-        run: |
-          mkdir -p samples
-          python diagsrc/diag/fp16_samples.py pr/src fp32 samples
-          python diagsrc/diag/fp16_samples.py pr/src fp16 samples
-      - name: Whisper fp32 vs fp16 on Vietnamese clips
-        run: |
-          printf '%s' "Xin chào, đây là bản thử giọng đọc của Volo AI. Hôm nay trời đẹp, mình đi uống cà phê nhé." > samples/omnivoice-vi.txt
-          long="Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử, với nhiều đền chùa, phố cổ và hồ nước. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm rồi ăn phở hoặc bánh cuốn trước khi đi làm."
-          printf '%s' "$long" > samples/say-linh-vi.txt
-          clips="samples/omnivoice-vi-fp32.wav=samples/omnivoice-vi.txt"
-          if say -v '?' | grep -q '^Linh '; then
-            say -v Linh -o samples/say-linh-vi.aiff "$long"
-            afconvert -f WAVE -d LEI16@16000 -c 1 samples/say-linh-vi.aiff samples/say-linh-vi.wav
-            clips="$clips samples/say-linh-vi.wav=samples/say-linh-vi.txt"
-          else
-            echo "macOS Vietnamese voice Linh not installed"
-          fi
-          python diagsrc/diag/whisper_dtype.py "$TTS_MCP_DATA_DIR/models/whisper-large-v3-turbo" samples $clips
-      - name: Print samples as base64 for retrieval
-        if: always()
-        run: |
-          for f in samples/*.wav samples/*.json; do
-            echo "BEGIN-FILE $(basename "$f")"
-            base64 -b 76 -i "$f"
-            echo "END-FILE"
-          done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: omnivoice-fp16-vs-fp32
-          path: |
-            samples/*.wav
-            samples/*.json
-            samples/*.txt
-      - name: Measure
-        if: false
-        env:
-          TTS_MCP_IDLE_UNLOAD_SECONDS: "10"
-          DIAG_IDLE_WAIT: "30"
-        run: |
-          clip="$RUNNER_TEMP/clip.wav"
-          out="$RUNNER_TEMP/ram.jsonl"
-          for scenario in tts transcribe both; do
-            for label in base pr; do
-              python diagsrc/diag/measure_ram.py "$label/src" "$label" "$scenario" "$out" "$clip" 2> "$RUNNER_TEMP/$label-$scenario.err" \
-                || { echo "FAILED $label $scenario"; tail -40 "$RUNNER_TEMP/$label-$scenario.err"; }
-            done
-          done
-          python diagsrc/diag/table.py "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          python -c "from huggingface_hub import snapshot_download; snapshot_download('openai/whisper-large-v3-turbo', local_dir='whisper-hf')"
+          python diagsrc/diag/py_whisper_rss.py whisper-hf "$RUNNER_TEMP/bench.jsonl" clips/vi1.wav=clips/vi1.txt clips/vi2.wav=clips/vi2.txt clips/en1.wav=clips/en1.txt || echo "python whisper failed"
