@@ -1,3 +1,16 @@
+## 2026-12-28
+
+Source state at read time: branch `perf/49-whisper-audiocpp`
+
+- Page: `workflows/desktop-video-transcription.md`
+  Sources:
+  - `src/tts_mcp/audiocpp_whisper.py`
+  - `src/tts_mcp/engine.py`
+  - `src/tts_mcp/transcribe.py`
+  - `patches/audiocpp/0001-crisperwhisper-detect-language.patch`
+  - `tests/test_audiocpp_whisper.py`
+  - `apps/desktop/src/lib/transcribe.ts`
+
 ## 2026-11-28
 
 Source state at read time: working tree (uncommitted)

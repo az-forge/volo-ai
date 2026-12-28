@@ -196,8 +196,13 @@ jobs:
         if: matrix.os == 'windows'
         run: choco install ffmpeg --no-progress --yes
 
-      - name: Check out audio.cpp v0.9.0
-        run: git clone --depth 1 --branch v0.9.0 https://github.com/0xShug0/audio.cpp.git audio.cpp
+      - name: Check out audio.cpp v0.9.9 with Volo AI's patches
+        shell: bash
+        run: |
+          git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
+          for patch in patches/audiocpp/*.patch; do
+            git -C audio.cpp apply "$GITHUB_WORKSPACE/$patch"
+          done
 
       - name: Build audio.cpp CLI on macOS
         if: matrix.os == 'macos'
@@ -214,7 +219,8 @@ jobs:
             -DENGINE_ENABLE_OPENMP=OFF
             -DGGML_OPENMP=OFF
             -DAUDIOCPP_MODEL_SET=custom
-            -DAUDIOCPP_MODELS=vieneu_v3_turbo
+            -DAUDIOCPP_MODELS=vieneu_v3_turbo,crisperwhisper
+            -DAUDIOCPP_DEPLOYMENT_BUILD=ON
           )
           cmake -S audio.cpp -B audio.cpp/build/macos-metal-release "${cmake_args[@]}"
           cmake --build audio.cpp/build/macos-metal-release \
@@ -229,10 +235,11 @@ jobs:
           scripts/build_linux.sh \
             --backend cpu \
             --model-set custom \
-            --models vieneu_v3_turbo \
+            --models vieneu_v3_turbo,crisperwhisper \
             --target audiocpp_cli \
             --target audiocpp_server \
-            --native-cpu OFF
+            --native-cpu OFF \
+            --deployment-build
 
       - name: Build audio.cpp CLI on Windows
         if: matrix.os == 'windows'
@@ -242,9 +249,10 @@ jobs:
             & .\audio.cpp\scripts\build_windows.ps1 `
               -Preset windows-cpu-release `
               -ModelSet custom `
-              -Models "vieneu_v3_turbo" `
+              -Models "vieneu_v3_turbo,crisperwhisper" `
               -Target $target `
-              -CpuArch baseline
+              -CpuArch baseline `
+              -DeploymentBuild
             if ($LASTEXITCODE -ne 0) {
               throw "audio.cpp $target build failed with exit code $LASTEXITCODE"
             }

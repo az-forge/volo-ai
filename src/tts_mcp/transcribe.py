@@ -617,6 +617,13 @@ def transcribe_video(
         emit_progress("audio")
         normalized = _normalize_audio(audio_source, ffmpeg_path, work_dir)
         _check_cancel(should_cancel)
+        # First run with audio.cpp Whisper downloads its model (about 1 GB).
+        engine.prepare_transcription(
+            lambda event: emit_progress(
+                "asr_model", **{key: value for key, value in event.items() if key != "phase"}
+            ),
+            should_cancel,
+        )
         emit_progress("transcribe")
         try:
             import soundfile as sf

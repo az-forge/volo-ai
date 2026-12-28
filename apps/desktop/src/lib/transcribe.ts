@@ -1,6 +1,8 @@
 export const TRANSCRIBE_PHASES = ["metadata", "fetch", "audio", "transcribe", "subtitles"] as const;
 
-export const TRANSCRIBE_PHASE_SET = new Set<string>(TRANSCRIBE_PHASES);
+// "asr_model" is the one-time Whisper model download before "transcribe"; it
+// shows under the transcribe step instead of as a step of its own.
+export const TRANSCRIBE_PHASE_SET = new Set<string>([...TRANSCRIBE_PHASES, "asr_model"]);
 
 const SUPPORTED_VIDEO_HOSTS = new Set([
   "youtube.com",

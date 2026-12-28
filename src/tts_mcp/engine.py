@@ -649,6 +649,9 @@ class Engine:
     # Whisper is loaded on its own, only when transcription or a reference
     # transcript needs it, so text-to-speech does not hold ~3 GB of ASR weights.
     _asr_pipe: Any = None
+    # Whisper through the audio.cpp CLI, preferred where it runs (see
+    # _audio_cpp_whisper); the Python pipeline above is the fallback.
+    _whisper_cpp: Any = None
     _model_lock = threading.Lock()
     _asr_lock = threading.Lock()
     # Tracks callers holding a model reference so idle release never drops a
@@ -723,14 +726,67 @@ class Engine:
             self._start_idle_reaper()
         return self._asr_pipe
 
+    def _audio_cpp_whisper(self) -> Any:
+        """Return the audio.cpp Whisper runner when this machine should use it.
+
+        PyTorch Whisper on an NVIDIA GPU is several times faster than the CPU
+        audio.cpp build, so CUDA keeps the Python pipeline unless
+        TTS_MCP_AUDIOCPP_WHISPER=1. TTS_MCP_AUDIOCPP_WHISPER=0 turns it off.
+        """
+        from tts_mcp.audiocpp_whisper import AudioCppWhisper, enabled_by_env
+
+        override = enabled_by_env()
+        if override is False:
+            return None
+        if self._whisper_cpp is None:
+            from tts_mcp.desktop_vieneu import VieNeuProvider, audio_cpp_cli_path
+
+            self._whisper_cpp = AudioCppWhisper(
+                MODELS_DIR, audio_cpp_cli_path, VieNeuProvider._detect_backend
+            )
+        if self._whisper_cpp.cli() is None:
+            return None
+        if override is None and _detect_device_hint().startswith("cuda"):
+            return None
+        return self._whisper_cpp
+
+    def prepare_transcription(
+        self,
+        on_progress: Callable[[dict[str, Any]], None] | None = None,
+        should_cancel: Callable[[], bool] | None = None,
+    ) -> bool:
+        """Fetch the audio.cpp Whisper model if it will be used; True when ready.
+
+        False means transcription uses the Python pipeline. Only a cancel is
+        raised; a failed download falls back and is retried next time.
+        """
+        whisper = self._audio_cpp_whisper()
+        if whisper is None or whisper.cli() is None:
+            return False
+        try:
+            whisper.ensure_model(on_progress, should_cancel, cancelled=DownloadCancelled)
+        except DownloadCancelled:
+            raise
+        except Exception as exc:
+            _log_stderr(f"[tts-mcp] audio.cpp Whisper download failed: {exc}")
+            return False
+        return True
+
     def _attach_asr(self, model: Any, ref_audio: Any, ref_text: Any, used: set[str]) -> None:
-        """Give OmniVoice the shared Whisper when it must transcribe a reference."""
+        """Give OmniVoice a Whisper when it must transcribe a reference."""
         # OmniVoice declares _asr_pipe and transcribes the reference itself when
         # ref_text is None; a model without the attribute never needs Whisper.
         if ref_audio is not None and ref_text is None and hasattr(model, "_asr_pipe"):
             if model._asr_pipe is None:
-                model._asr_pipe = self._asr()
-            used.add("whisper")
+                whisper = self._audio_cpp_whisper()
+                if whisper is not None and whisper.ready():
+                    # OmniVoice still trims the reference before it asks for
+                    # text, so only the transcriber changes.
+                    model._asr_pipe = whisper.pipeline(self._asr)
+                else:
+                    model._asr_pipe = self._asr()
+            if model._asr_pipe is self._asr_pipe:
+                used.add("whisper")
 
     @contextmanager
     def _in_use(self, *kinds: str):
@@ -984,11 +1040,28 @@ class Engine:
     def transcribe_with_timestamps(self, audio: tuple) -> dict[str, Any]:
         """Return Whisper timestamped chunks.
 
+        The audio.cpp CLI transcribes when it is ready (detecting the
+        language); otherwise, or if it fails, the Python pipeline does.
         Callers must verify ``model_status()`` first. Only Whisper is loaded;
         OmniVoice stays unloaded unless speech generation needs it. The same
         pipeline serves OmniVoice's reference transcription, so no duplicate
         ASR model is created.
         """
+        whisper = self._audio_cpp_whisper()
+        if whisper is not None and whisper.ready():
+            from tts_mcp.audiocpp_whisper import AudioCppWhisperError
+
+            waveform, sample_rate = audio
+            try:
+                # A separate process, so renders need not wait on _inference_lock.
+                result = whisper.transcribe(waveform, sample_rate, words=True)
+            except AudioCppWhisperError as exc:
+                whisper.disable(str(exc))
+            else:
+                if not result["chunks"] and result["text"]:
+                    result["chunks"] = [{"timestamp": (0.0, None), "text": result["text"]}]
+                return result
+
         import numpy as np
         import torch
 

@@ -83,7 +83,8 @@ function TranscribeView({
   const percent =
     progress && typeof progress.progress === "number" ? Math.round(progress.progress * 100) : null;
   const visiblePhases = source === "subtitles" ? SUBTITLE_PHASES : WHISPER_PHASES;
-  const activePhase = progress ? visiblePhases.indexOf(progress.phase as never) : -1;
+  const stepPhase = progress?.phase === "asr_model" ? "transcribe" : progress?.phase;
+  const activePhase = stepPhase ? visiblePhases.indexOf(stepPhase as never) : -1;
   const busy = isChecking || isTranscribing;
   const whisperDisabled = !omniVoiceReady;
   const startDisabled =

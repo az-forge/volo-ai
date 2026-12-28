@@ -268,7 +268,7 @@ missing or invalid WAV, and every other platform and non-Metal CLI stays on
 #### Scenario: macOS package builds a Metal-capable CLI
 
 - GIVEN the macOS local build or release job runs
-- WHEN it compiles the pinned audio.cpp v0.9.0 CLI
+- WHEN it compiles the pinned audio.cpp v0.9.9 CLI
 - THEN it sets `ENGINE_ENABLE_METAL=ON` and `GGML_METAL_EMBED_LIBRARY=ON` so
   the binary reports `backends: cpu,metal` and needs no external shader file
   or Xcode Metal toolchain

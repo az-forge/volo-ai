@@ -8,8 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "scripts" / "build_local_common.sh"
 PS_TAIL = (
-    " -Preset windows-cpu-release -ModelSet custom -Models 'vieneu_v3_turbo'"
-    " -Target audiocpp_cli -CpuArch baseline;"
+    " -Preset windows-cpu-release -ModelSet custom -Models 'vieneu_v3_turbo,crisperwhisper'"
+    " -Target audiocpp_cli -CpuArch baseline -DeploymentBuild;"
     " if (-not $?) { exit 1 }; if ($LASTEXITCODE) { exit $LASTEXITCODE }"
 )
 
