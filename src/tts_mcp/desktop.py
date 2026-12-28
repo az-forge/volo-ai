@@ -31,6 +31,7 @@ from tts_mcp.engine import (
     Engine,
     GENERATION_CONFIG_KEYS,
     SUPPORTED_LANGUAGES,
+    _idle_unload_seconds,
     _process_peak_rss,
     _validate_reference_audio_path,
     get_engine,
@@ -980,6 +981,7 @@ def dispatch_request(
                     ),
                     "diagnostics": desktop_diagnostics.events(DATA_DIR),
                     "diagnostics_complete": desktop_diagnostics.is_complete(),
+                    "idle_unload_seconds": _idle_unload_seconds(),
                     "resources": {
                         "peak_rss_bytes": _process_peak_rss(),
                         "gpu_memory_bytes": engine.gpu_memory_bytes(),
@@ -999,6 +1001,11 @@ def dispatch_request(
                     },
                 },
             )
+        if operation == "set_idle_unload":
+            seconds = request["seconds"]
+            if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+                raise ValueError("seconds must be a number")
+            return _ok(request_id, {"idle_unload_seconds": engine.apply_idle_unload_seconds(seconds)})
         if operation == "install_nvidia_runtime":
             result = desktop_runtime.install(
                 DATA_DIR,

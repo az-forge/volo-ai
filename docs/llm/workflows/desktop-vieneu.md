@@ -424,7 +424,8 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
    `TTS_MCP_AUDIOCPP_SERVER_PATH` to override, `TTS_MCP_AUDIOCPP_SERVER=0` to
    turn it off), sends the request to that warm server on `127.0.0.1` so the
    model stays loaded between renders (`audiocpp_server.AudioCppServer`). The
-   server stops after `TTS_MCP_IDLE_UNLOAD_SECONDS` idle seconds and with the
+   server stops after the same idle time as the other models (Settings, else
+   `TTS_MCP_IDLE_UNLOAD_SECONDS`) and with the
    sidecar (a shell watchdog on macOS and Linux, a kill-on-close job object on
    Windows). If the server fails to start or returns an error, that render
    falls back to the CLI and the server stays off until its binary or the
