@@ -1385,6 +1385,18 @@ class EngineTests(unittest.TestCase):
         )
         self.assertEqual(pipe.call_count, 2)
 
+    def test_omnivoice_dtype_is_half_on_cuda_and_mps_and_full_on_cpu(self):
+        from tts_mcp.engine import _get_dtype
+
+        with patch.dict(sys.modules, {"torch": _fake_torch()}):
+            for device, expected in (
+                ("mps", "float16"),
+                ("cuda:0", "float16"),
+                ("cpu", "float32"),
+            ):
+                with patch("tts_mcp.engine._detect_device", return_value=device):
+                    self.assertEqual(_get_dtype(), expected, device)
+
     def test_asr_dtype_is_half_on_accelerators_and_full_on_cpu(self):
         with patch.dict(sys.modules, {"torch": _fake_torch()}):
             self.assertEqual(_get_asr_dtype("mps"), "float16")

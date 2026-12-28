@@ -192,7 +192,7 @@ Whisper transcription, and clone-prompt creation behind one class-level
 `_inference_lock`, and VieNeu renders behind the provider's synthesis lock,
 because concurrent MPS work
 aborts the process; a render requested during a transcription waits for it.
-OmniVoice loads without Whisper; `Engine._asr` loads Whisper on its own for
+OmniVoice loads without Whisper, in fp16 on CUDA and MPS and fp32 on CPU; `Engine._asr` loads Whisper on its own for
 transcription, or for a clone reference with no transcript, and shares that
 pipeline with OmniVoice. A daemon thread releases each model after
 `TTS_MCP_IDLE_UNLOAD_SECONDS` idle seconds (default 300, `0` keeps them

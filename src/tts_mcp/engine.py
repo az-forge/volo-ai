@@ -557,14 +557,19 @@ def _release_accelerator_cache() -> None:
 
 
 def _get_dtype():
-    """Get optimal dtype for the device."""
+    """Get optimal dtype for the device.
+
+    Half precision on CUDA and MPS. On Apple Silicon fp16 cut OmniVoice's GPU
+    allocation from 2.6-3.7 GB to 1.4 GB with no NaN output in a listening
+    comparison (#45). CPU stays fp32: half-precision matmuls there are slow.
+    """
     try:
         import torch
 
         device = _detect_device()
-        if device.startswith("cuda"):
+        if device.startswith("cuda") or device == "mps":
             return torch.float16
-        return torch.float32  # MPS/CPU often more stable with fp32
+        return torch.float32
     except ImportError:
         return None
 
