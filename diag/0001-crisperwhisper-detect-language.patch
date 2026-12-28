@@ -1,0 +1,146 @@
+From 8d0261d770a0ca98fcd357c93ba5d5a78d35d2dd Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 14:02:40 +0000
+Subject: [PATCH] crisperwhisper: detect the language when language=auto
+
+Encode the first 30 seconds, run one decoder step after
+<|startoftranscript|> and keep the language token that scores highest,
+as openai/whisper does. Without language=auto the default stays en.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ include/engine/models/crisperwhisper/model.h  |  4 ++
+ model_specs/crisperwhisper.json               |  2 +-
+ src/models/crisperwhisper/session.cpp         |  8 ++-
+ src/models/crisperwhisper/whisper_runtime.cpp | 61 +++++++++++++++++++
+ 4 files changed, 73 insertions(+), 2 deletions(-)
+
+diff --git a/include/engine/models/crisperwhisper/model.h b/include/engine/models/crisperwhisper/model.h
+index e012e14..60638f4 100644
+--- a/include/engine/models/crisperwhisper/model.h
++++ b/include/engine/models/crisperwhisper/model.h
+@@ -109,6 +109,10 @@ public:
+         const std::vector<int32_t> & prompt, int64_t max_tokens,
+         const std::string & language, double recovery_tail_sec = 0.0,
+         const std::vector<int32_t> & sibling_prompt = {});
++    // Whisper language identification: encode the first 30 seconds, run one
++    // decoder step after <|startoftranscript|> and return the language code
++    // whose token scores highest, as openai/whisper's detect_language does.
++    std::string detect_language(const std::vector<float> & samples);
+ 
+ private:
+     struct Graphs;
+diff --git a/model_specs/crisperwhisper.json b/model_specs/crisperwhisper.json
+index 19adaec..dd30436 100644
+--- a/model_specs/crisperwhisper.json
++++ b/model_specs/crisperwhisper.json
+@@ -166,7 +166,7 @@
+         "name": "language",
+         "required": false,
+         "type": "string",
+-        "description": "Audio language code.",
++        "description": "Audio language code, or auto to detect it from the first 30 seconds of audio.",
+         "default": "en"
+       },
+       {
+diff --git a/src/models/crisperwhisper/session.cpp b/src/models/crisperwhisper/session.cpp
+index afeae80..8db8609 100644
+--- a/src/models/crisperwhisper/session.cpp
++++ b/src/models/crisperwhisper/session.cpp
+@@ -133,7 +133,9 @@ private:
+         }
+         reset();
+         start_time_ = std::chrono::steady_clock::now();
+-        language_ = runtime::find_option(request.options, {"language"}).value_or("en");
++        const auto requested_language = runtime::find_option(request.options, {"language"});
++        language_ = requested_language.value_or("en");
++        const bool detect_language = requested_language && *requested_language == "auto";
+         transcription_mode_ = runtime::find_option(request.options, {"transcription_mode"}).value_or("verbatim");
+         transcript_ = request.text_input ? io::trim_ascii_whitespace(request.text_input->text) : "";
+         if ((transcription_mode_ == "verbatimize" || task_ == runtime::VoiceTaskKind::Alignment) && transcript_.empty()) {
+@@ -153,6 +155,10 @@ private:
+         if (sample_rate_ != 16000) {
+             audio_ = audio::resample_mono_soxr_or_sinc(audio_, sample_rate_, 16000, {});
+         }
++        if (detect_language) {
++            language_ = runtime_->detect_language(audio_);
++            trace(debug::LogLevel::Info, "crisperwhisper", "detected_language=" + language_);
++        }
+         if (transcription_mode_ == "verbatimize" && audio_.size() > 480000) {
+             throw std::runtime_error("CrisperWhisper verbatimize requires audio no longer than 30 seconds");
+         }
+diff --git a/src/models/crisperwhisper/whisper_runtime.cpp b/src/models/crisperwhisper/whisper_runtime.cpp
+index 4535b92..3ccdcf6 100644
+--- a/src/models/crisperwhisper/whisper_runtime.cpp
++++ b/src/models/crisperwhisper/whisper_runtime.cpp
+@@ -289,6 +289,67 @@ CrisperWhisperEncoderDecoderRuntime::CrisperWhisperEncoderDecoderRuntime(
+ 
+ CrisperWhisperEncoderDecoderRuntime::~CrisperWhisperEncoderDecoderRuntime() = default;
+ 
++std::string CrisperWhisperEncoderDecoderRuntime::detect_language(const std::vector<float> & samples) {
++    // openai/whisper tokenizer LANGUAGES, in token order.
++    static const char * const kLanguages[] = {
++        "en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr", "pl", "ca", "nl", "ar", "sv", "it",
++        "id", "hi", "fi", "vi", "he", "uk", "el", "ms", "cs", "ro", "da", "hu", "ta", "no", "th", "ur",
++        "hr", "bg", "lt", "la", "mi", "ml", "cy", "sk", "te", "fa", "lv", "bn", "sr", "az", "sl", "kn",
++        "et", "mk", "br", "eu", "is", "hy", "ne", "mn", "bs", "kk", "sq", "sw", "gl", "mr", "pa", "si",
++        "km", "sn", "yo", "so", "af", "oc", "ka", "be", "tg", "sd", "gu", "am", "yi", "lo", "uz", "fo",
++        "ht", "ps", "tk", "nn", "mt", "sa", "lb", "my", "bo", "tl", "mg", "as", "tt", "haw", "ln", "ha",
++        "ba", "jw", "su", "yue",
++    };
++    const auto start = assets_.tokenizer->find_token_id("<|startoftranscript|>");
++    if (!start) {
++        throw std::runtime_error("CrisperWhisper tokenizer does not contain <|startoftranscript|>");
++    }
++    std::vector<std::pair<int32_t, std::string>> candidates;
++    for (const auto * code : kLanguages) {
++        if (const auto id = assets_.tokenizer->find_token_id(std::string("<|") + code + "|>")) {
++            candidates.emplace_back(*id, code);
++        }
++    }
++    if (samples.empty() || candidates.empty()) {
++        return "en";
++    }
++    if (!graphs_) {
++        graphs_ = std::make_unique<Graphs>(assets_, weights_, execution_, encoder_attention_);
++    }
++    auto & g = *graphs_;
++    const auto max_samples = static_cast<size_t>(assets_.encoder.n_audio_ctx * 320);
++    std::vector<float> padded(samples.begin(), samples.begin() + std::min(samples.size(), max_samples));
++    padded.resize(max_samples, 0.0f);
++    const auto features = frontend_.compute(padded, execution_.config().threads);
++    core::write_tensor_f32(g.features, features.values);
++    g.encoder.compute();
++    for (size_t i = 0; i < g.keys.size(); ++i) {
++        ggml_backend_tensor_memset(g.keys[i].tensor, 0, 0, ggml_nbytes(g.keys[i].tensor));
++        ggml_backend_tensor_memset(g.values[i].tensor, 0, 0, ggml_nbytes(g.values[i].tensor));
++    }
++    g.cursor.reset_to_empty(assets_.max_positions);
++    std::vector<float> mask(static_cast<size_t>(assets_.max_positions), -std::numeric_limits<float>::infinity());
++    const auto cursor = g.cursor.next_step();
++    mask[static_cast<size_t>(cursor.position)] = 0.0f;
++    core::write_tensor_i32(g.token, {*start});
++    core::write_tensor_i32(g.position, {static_cast<int32_t>(cursor.position)});
++    core::write_tensor_i32(g.slot, {static_cast<int32_t>(cursor.cache_slot)});
++    core::write_tensor_f16(g.causal_mask, mask);
++    g.decoder.compute();
++    g.cursor.advance_after_direct_append(1);
++    std::vector<float> logits;
++    core::read_tensor_f32_into(g.logits.tensor, logits);
++    const auto * best = &candidates.front();
++    for (const auto & candidate : candidates) {
++        const auto id = static_cast<size_t>(candidate.first);
++        if (id < logits.size() && std::isfinite(logits[id]) &&
++            logits[id] > logits[static_cast<size_t>(best->first)]) {
++            best = &candidate;
++        }
++    }
++    return best->second;
++}
++
+ CrisperWhisperDecodeResult CrisperWhisperEncoderDecoderRuntime::transcribe(
+     const std::vector<float> & samples, const std::vector<int32_t> & prompt, int64_t max_tokens,
+     const std::string & language, double recovery_tail_sec, const std::vector<int32_t> & sibling_prompt) {
+-- 
+2.43.0
+

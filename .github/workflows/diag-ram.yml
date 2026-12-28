@@ -31,6 +31,7 @@ jobs:
       - name: Build audio.cpp v0.9.9 CLI and server
         run: |
           git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
+          git -C audio.cpp apply "$GITHUB_WORKSPACE/diagsrc/diag/0001-crisperwhisper-detect-language.patch"
           if [ "$RUNNER_OS" = "macOS" ]; then
             extra="-DENGINE_ENABLE_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON"
           else
@@ -44,7 +45,7 @@ jobs:
       - name: Install models and Python packages
         run: |
           python -m pip install huggingface_hub psutil "vieneu==3.8.7"
-          for p in vieneu_v3_turbo_q8_0 whisper_large_v3_turbo_q8_0 cohere_transcribe_2_nano_q8_0 cohere_transcribe_2_q8_0; do
+          for p in vieneu_v3_turbo_q8_0 whisper_large_v3_turbo_q8_0 ; do
             python audio.cpp/tools/model_manager_v2.py install $p --models-root models || echo "install failed $p"
           done
           du -sh models/* || true

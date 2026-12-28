@@ -174,12 +174,10 @@ if mode == "asr":
     candidates = [
         ("whisper_q8_vi", "crisperwhisper",
          models_root / "whisper-large-v3-turbo-GGUF" / "whisper-large-v3-turbo-q8_0.gguf", ["language=vi"]),
-        ("whisper_q8_auto", "crisperwhisper",
-         models_root / "whisper-large-v3-turbo-GGUF" / "whisper-large-v3-turbo-q8_0.gguf", []),
-        ("cohere2_nano_q8_auto", "cohere_asr2",
-         models_root / "Cohere-Transcribe-2-GGUF" / "cohere-transcribe-2.0-nano-q8_0.gguf", []),
-        ("cohere2_q8_auto", "cohere_asr2",
-         models_root / "Cohere-Transcribe-2-GGUF" / "cohere-transcribe-2.0-q8_0.gguf", []),
+        ("whisper_q8_detect", "crisperwhisper",
+         models_root / "whisper-large-v3-turbo-GGUF" / "whisper-large-v3-turbo-q8_0.gguf", ["language=auto"]),
+        ("whisper_q8_en", "crisperwhisper",
+         models_root / "whisper-large-v3-turbo-GGUF" / "whisper-large-v3-turbo-q8_0.gguf", ["language=en"]),
     ]
     for spec in rest:
         clip, ref_file = spec.split("=", 1)
@@ -190,12 +188,13 @@ if mode == "asr":
                 continue
             text_out = Path(tempfile.mkdtemp()) / "t.txt"
             command = [str(cli), "--task", "asr", "--family", family, "--model", str(model),
-                       "--backend", backend, "--audio", clip, "--text-out", str(text_out)]
+                       "--backend", backend, "--audio", clip, "--text-out", str(text_out), "--log"]
             for option in options:
                 command += ["--request-option", option]
             seconds, rss, done = peak_rss_run(command)
             text = text_out.read_text(encoding="utf-8").strip() if text_out.is_file() else ""
             errors, total = wer(ref, text)
-            emit({"bench": "asr", "clip": Path(clip).name, "way": name, "s": round(seconds, 2),
+            detected = re.findall(r"detected_language=(\w+)", done.stdout + done.stderr)
+            emit({"bench": "asr", "detected": detected[-1] if detected else None, "clip": Path(clip).name, "way": name, "s": round(seconds, 2),
                   "peak_rss_gb": rss and round(rss, 2), "wer": f"{errors}/{total}", "text": text[:400],
                   "err": done.stderr[-300:] if done.returncode else ""})
