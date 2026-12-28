@@ -40,7 +40,7 @@ Evidence: `src/tts_mcp/transcribe.py`, `tests/test_desktop.py`
 
 ### DVT-local-model-reuse
 
-The sidecar SHALL verify `engine.model_status()` before any lazy model access for the Whisper source and reuse the already-loaded OmniVoice Whisper ASR pipeline for timestamped chunks without loading a second ASR model or triggering model downloads.
+The sidecar SHALL verify `engine.model_status()` before any lazy model access for the Whisper source and run the engine's single shared Whisper ASR pipeline for timestamped chunks, loading Whisper without OmniVoice when it is not resident, without loading a second ASR model or triggering model downloads.
 
 #### Scenario: model not ready
 
@@ -263,8 +263,9 @@ Evidence: `src/tts_mcp/transcribe.py`, `src/tts_mcp/desktop.py`, `tests/test_des
    (`*_ORIG`), so spawned helpers resolve their own libraries instead of the
    bundled ones.
 6. `Engine.transcribe_with_timestamps` reads the WAV through soundfile and
-   reuses `model._asr_pipe` with `return_timestamps=True` and no
-   `chunk_length_s`, so audio longer than 30 seconds uses Whisper's sequential
+   runs the engine's own Whisper pipeline (`Engine._asr`, loaded alone on
+   first use without OmniVoice; fp16 on CUDA and MPS, fp32 on CPU) with
+   `return_timestamps=True` and no `chunk_length_s`, so audio longer than 30 seconds uses Whisper's sequential
    long-form decoding; the model detects the spoken language and no
    translation is applied. Chunked decoding was dropped because it merged
    minutes of speech into single segments and lost words on long videos.
@@ -368,7 +369,8 @@ Evidence: `src/tts_mcp/transcribe.py`, `src/tts_mcp/desktop.py`, `tests/test_des
   automatic captions, SRT output, `subtitles_unavailable`, and that no model
   or media path runs.
 - `tests/test_engine.py` covers the timestamped ASR adapter's reuse of the
-  loaded `_asr_pipe`, its call arguments, and the missing-pipeline error.
+  engine's `_asr_pipe` without loading OmniVoice, its call arguments, the
+  Whisper loader's device and dtype, and the missing-pipeline error.
 - `tests/test_build_sidecar.py` covers `yt_dlp` collection in the packaged
   sidecar.
 - All tests mock yt-dlp, FFmpeg, and the ASR pipeline; none performs a
