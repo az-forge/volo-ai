@@ -176,6 +176,8 @@ if mode == "asr":
          models_root / "whisper-large-v3-turbo-GGUF" / "whisper-large-v3-turbo-q8_0.gguf", ["language=vi"]),
         ("whisper_q8_detect", "crisperwhisper",
          models_root / "whisper-large-v3-turbo-GGUF" / "whisper-large-v3-turbo-q8_0.gguf", ["language=auto"]),
+        ("whisper_q8_detect_words", "crisperwhisper",
+         models_root / "whisper-large-v3-turbo-GGUF" / "whisper-large-v3-turbo-q8_0.gguf", ["language=auto", "words"]),
         ("whisper_q8_en", "crisperwhisper",
          models_root / "whisper-large-v3-turbo-GGUF" / "whisper-large-v3-turbo-q8_0.gguf", ["language=en"]),
     ]
@@ -189,7 +191,11 @@ if mode == "asr":
             text_out = Path(tempfile.mkdtemp()) / "t.txt"
             command = [str(cli), "--task", "asr", "--family", family, "--model", str(model),
                        "--backend", backend, "--audio", clip, "--text-out", str(text_out), "--log"]
+            words_out = text_out.with_name("w.json")
             for option in options:
+                if option == "words":
+                    command += ["--words-out", str(words_out)]
+                    continue
                 command += ["--request-option", option]
             seconds, rss, done = peak_rss_run(command)
             text = text_out.read_text(encoding="utf-8").strip() if text_out.is_file() else ""
@@ -197,4 +203,5 @@ if mode == "asr":
             detected = re.findall(r"detected_language=(\w+)", done.stdout + done.stderr)
             emit({"bench": "asr", "detected": detected[-1] if detected else None, "clip": Path(clip).name, "way": name, "s": round(seconds, 2),
                   "peak_rss_gb": rss and round(rss, 2), "wer": f"{errors}/{total}", "text": text[:400],
+                  "words": words_out.read_text(encoding="utf-8")[:600] if words_out.is_file() else None,
                   "err": done.stderr[-300:] if done.returncode else ""})
