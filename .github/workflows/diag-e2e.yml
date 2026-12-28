@@ -1,7 +1,6 @@
 name: Diag Whisper end to end (temporary, do not merge)
 on:
-  push:
-    branches: [diag/45-ram-compare]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

@@ -1,0 +1,76 @@
+name: Diag OmniVoice PyTorch vs audio.cpp (temporary, do not merge)
+on:
+  push:
+    branches: [diag/45-ram-compare]
+permissions:
+  contents: read
+jobs:
+  omni:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+          - os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    env:
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: diagsrc
+      - uses: actions/checkout@v4
+        with:
+          ref: beta
+          path: app
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Tools
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update && sudo apt-get install --yes cmake time; else brew install cmake; fi
+      - name: Build patched audio.cpp (OmniVoice and Whisper)
+        run: |
+          git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
+          for patch in app/patches/audiocpp/*.patch diagsrc/diag/0002-omnivoice-reference-tokens.patch; do
+            git -C audio.cpp apply "$GITHUB_WORKSPACE/$patch"
+          done
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            extra="-DENGINE_ENABLE_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON"
+          else
+            extra="-DENGINE_ENABLE_METAL=OFF -DGGML_NATIVE=OFF"
+          fi
+          cmake -S audio.cpp -B audio.cpp/build/rel -DCMAKE_BUILD_TYPE=Release \
+            -DENGINE_ENABLE_CUDA=OFF -DENGINE_ENABLE_VULKAN=OFF -DENGINE_ENABLE_OPENMP=OFF -DGGML_OPENMP=OFF \
+            $extra -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS="omnivoice,crisperwhisper" -DAUDIOCPP_DEPLOYMENT_BUILD=ON
+          cmake --build audio.cpp/build/rel --parallel 4 --target audiocpp_cli
+          mkdir -p "$RUNNER_TEMP/bin" && cp audio.cpp/build/rel/bin/audiocpp_cli "$RUNNER_TEMP/bin/"
+      - name: Python and app
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+              -c app/requirements-linux-cpu.txt -e ./app huggingface_hub
+          else
+            python -m pip install -e ./app huggingface_hub
+          fi
+      - name: Models for audio.cpp
+        run: |
+          for p in omnivoice_q8_0 omnivoice_f16 whisper_large_v3_turbo_q8_0; do
+            python audio.cpp/tools/model_manager_v2.py install $p --models-root "$RUNNER_TEMP/models" || echo "install failed $p"
+          done
+          find "$RUNNER_TEMP/models" -name "*.gguf" -exec ls -la {} \;
+      - name: PyTorch OmniVoice (app engine)
+        env:
+          TTS_MCP_DATA_DIR: ${{ runner.temp }}/data
+          TTS_MCP_AUDIOCPP_WHISPER: "0"
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          python diagsrc/diag/omni_compare.py torch "$GITHUB_WORKSPACE/app/src" "$RUNNER_TEMP/out" "$GITHUB_WORKSPACE/diagsrc/diag/ref-linh-vi.wav" \
+            "Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử, với nhiều đền chùa, phố cổ và hồ nước. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm rồi ăn phở hoặc bánh cuốn trước khi đi làm." || echo "torch failed"
+      - name: audio.cpp OmniVoice
+        run: |
+          python diagsrc/diag/omni_compare.py acpp "$RUNNER_TEMP/bin" "$RUNNER_TEMP/models" "$RUNNER_TEMP/out" "$GITHUB_WORKSPACE/diagsrc/diag/ref-linh-vi.wav" \
+            "Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử, với nhiều đền chùa, phố cổ và hồ nước. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm rồi ăn phở hoặc bánh cuốn trước khi đi làm." || echo "acpp failed"
+      - name: Score with Whisper and print samples
+        run: python diagsrc/diag/omni_compare.py score "$RUNNER_TEMP/bin" "$RUNNER_TEMP/models" "$RUNNER_TEMP/out"
