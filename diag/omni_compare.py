@@ -37,7 +37,9 @@ def run_torch(src, out, ref_wav, ref_text):
     import torch
 
     from tts_mcp import engine as engine_module
-    from tts_mcp.omnivoice_prompt import read_prompt, write_tokens_file
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from omnivoice_prompt import read_prompt, write_tokens_file
 
     out = Path(out)
     e = engine_module.Engine()
@@ -115,7 +117,7 @@ def run_acpp(bin_dir, models, out, ref_wav, ref_text):
                 seconds, rss, done = timed(command)
                 emit({"way": f"acpp-{quant}", "step": name, "s": round(seconds, 1),
                       "peak_rss_gb": rss and round(rss, 2), "ok": done.returncode == 0,
-                      "err": (done.stderr or "")[-300:] if done.returncode else ""})
+                      "err": ((done.stdout or "")[-300:] + " | " + (done.stderr or "")[:700]) if done.returncode else ""})
 
 
 def wer(ref, hyp):
