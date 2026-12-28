@@ -64,7 +64,7 @@ def write_fake_cli(directory: Path) -> Path:
 
 def write_model(models_dir: Path) -> Path:
     path = models_dir / "whisper-large-v3-turbo-GGUF" / "whisper-large-v3-turbo-q8_0.gguf"
-    path.parent.mkdir(parents=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("wb") as handle:
         handle.write(b"GGUF")
         handle.truncate(MIN_MODEL_BYTES)
