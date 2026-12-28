@@ -12,8 +12,6 @@ jobs:
         include:
           - os: macos-15
             backend: metal
-          - os: ubuntu-24.04
-            backend: cpu
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
@@ -68,7 +66,6 @@ jobs:
           { cat clips/vi1.txt; echo " "; cat clips/vi2.txt; } > clips/vilong.txt
           ls -la clips
       - name: VieNeu CLI vs warm server
-        if: false
         run: python diagsrc/diag/acpp_bench.py vieneu audio.cpp/build/rel/bin models ${{ matrix.backend }} "$RUNNER_TEMP/bench.jsonl" || echo "vieneu bench failed"
       - name: ASR with audio.cpp
         run: python diagsrc/diag/acpp_bench.py asr audio.cpp/build/rel/bin models ${{ matrix.backend }} "$RUNNER_TEMP/bench.jsonl" clips/vi1.wav=clips/vi1.txt clips/vi2.wav=clips/vi2.txt clips/en1.wav=clips/en1.txt clips/vilong.wav=clips/vilong.txt || echo "asr bench failed"
