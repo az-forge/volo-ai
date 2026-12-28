@@ -386,6 +386,21 @@ def main() -> int:
                 if problem is not None:
                     return fail(f"{problem} ({audio_path})")
                 print(f"synthesize reply in {time.perf_counter() - step:.3f}s")
+                if any(sidecar_dir.glob("audiocpp-server-*")):
+                    # A bundled server must actually serve the render; the CLI
+                    # fallback would hide a broken server build.
+                    stderr_file.flush()
+                    log = stderr_log.read_text(encoding="utf-8", errors="replace")
+                    if "audio.cpp server unavailable" in log:
+                        return fail("the bundled audio.cpp server did not serve the render")
+                    step = time.perf_counter()
+                    synth_request["id"] = "4"
+                    proc.stdin.write(json.dumps(synth_request, ensure_ascii=False) + "\n")
+                    proc.stdin.flush()
+                    reply = _read_reply(lines, deadline, request_id="4")
+                    if reply is None or reply.get("ok") is not True:
+                        return fail(f"expected an ok warm synthesize reply, got {reply!r}")
+                    print(f"warm synthesize reply in {time.perf_counter() - step:.3f}s")
 
             step = time.perf_counter()
             proc.stdin.close()
