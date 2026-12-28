@@ -62,7 +62,7 @@ jobs:
             espeak-ng -v vi -s 150 -w clips/vi1_22k.wav "$vi1"; espeak-ng -v vi -s 150 -w clips/vi2_22k.wav "$vi2"; espeak-ng -v en -s 150 -w clips/en1_22k.wav "$en1"
             for c in vi1 vi2 en1; do python -c "import sys,wave; print(sys.argv[1])" $c; ffmpeg -loglevel error -y -i clips/${c}_22k.wav -ac 1 -ar 16000 clips/$c.wav; done
           fi
-          ffmpeg -loglevel error -y -i clips/vi1.wav -i clips/vi2.wav -filter_complex '[0:a][1:a]concat=n=2:v=0:a=1' -ac 1 -ar 16000 clips/vilong.wav
+          python -c "import wave; a=wave.open('clips/vi1.wav'); b=wave.open('clips/vi2.wav'); o=wave.open('clips/vilong.wav','wb'); o.setparams(a.getparams()); o.writeframes(a.readframes(a.getnframes())+b.readframes(b.getnframes())); o.close()"
           { cat clips/vi1.txt; echo " "; cat clips/vi2.txt; } > clips/vilong.txt
           ls -la clips
       - name: VieNeu CLI vs warm server
