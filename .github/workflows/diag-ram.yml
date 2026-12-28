@@ -1,0 +1,62 @@
+name: Diag RAM compare (temporary, do not merge)
+on:
+  push:
+    branches: [diag/45-ram-compare]
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      TTS_MCP_DATA_DIR: ${{ github.workspace }}/data
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: diagsrc
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: base
+      - uses: actions/checkout@v4
+        with:
+          ref: perf/45-lazy-whisper-idle-release
+          path: pr
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install engine dependencies
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+              -c pr/requirements-linux-cpu.txt -e ./pr psutil
+          else
+            python -m pip install -e ./pr psutil
+          fi
+          python -m pip list | grep -Ei "^(torch|torchaudio|transformers|omnivoice) "
+          free -g 2>/dev/null || sysctl hw.memsize
+      - uses: actions/cache@v4
+        with:
+          path: data/models
+          key: volo-models-omnivoice-whisper-v1
+      - name: Download models
+        run: python -c "import sys; sys.path.insert(0,'pr/src'); from tts_mcp.engine import Engine; print(Engine().ensure_model())"
+      - name: Measure
+        env:
+          TTS_MCP_IDLE_UNLOAD_SECONDS: "10"
+          DIAG_IDLE_WAIT: "30"
+        run: |
+          clip="$RUNNER_TEMP/clip.wav"
+          out="$RUNNER_TEMP/ram.jsonl"
+          for scenario in tts transcribe both; do
+            for label in base pr; do
+              python diagsrc/diag/measure_ram.py "$label/src" "$label" "$scenario" "$out" "$clip" 2> "$RUNNER_TEMP/$label-$scenario.err" \
+                || { echo "FAILED $label $scenario"; tail -40 "$RUNNER_TEMP/$label-$scenario.err"; }
+            done
+          done
+          python diagsrc/diag/table.py "$out" | tee -a "$GITHUB_STEP_SUMMARY"
