@@ -17,8 +17,8 @@ import urllib.request
 from pathlib import Path
 
 mode, bin_dir, models_root, backend, out_path, *rest = sys.argv[1:]
-bin_dir = Path(bin_dir)
-models_root = Path(models_root)
+bin_dir = Path(bin_dir).resolve()
+models_root = Path(models_root).resolve()
 exe = ".exe" if os.name == "nt" else ""
 cli = bin_dir / f"audiocpp_cli{exe}"
 server = bin_dir / f"audiocpp_server{exe}"
