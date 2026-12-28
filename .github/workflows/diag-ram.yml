@@ -65,6 +65,14 @@ jobs:
             echo "macOS Vietnamese voice Linh not installed"
           fi
           python diagsrc/diag/whisper_dtype.py "$TTS_MCP_DATA_DIR/models/whisper-large-v3-turbo" samples $clips
+      - name: Print samples as base64 for retrieval
+        if: always()
+        run: |
+          for f in samples/*.wav samples/*.json; do
+            echo "BEGIN-FILE $(basename "$f")"
+            base64 -b 76 -i "$f"
+            echo "END-FILE"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
