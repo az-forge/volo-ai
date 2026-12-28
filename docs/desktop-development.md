@@ -87,7 +87,9 @@ before packaging when it does not.
 
 Check out audio.cpp at `v0.9.9`, apply the patches in `patches/audiocpp/`
 (`git -C audio.cpp apply ../patches/audiocpp/*.patch`; they add Whisper
-language detection), and build its CLI on the matching host. The
+language detection), and build its CLI on the matching host as a deployment
+build, which compiles the model specs into the binary so it runs outside the
+checkout (without it the bundled CLI cannot load Whisper). The
 macOS build keeps the CPU backend and adds Metal with the shader library
 embedded in the binary, so it needs no external shader file or Xcode Metal
 toolchain. For macOS (Apple Silicon or Intel), run from that checkout:
@@ -102,7 +104,8 @@ cmake -S . -B build/macos-metal-release \
   -DENGINE_ENABLE_OPENMP=OFF \
   -DGGML_OPENMP=OFF \
   -DAUDIOCPP_MODEL_SET=custom \
-  -DAUDIOCPP_MODELS=vieneu_v3_turbo,crisperwhisper
+  -DAUDIOCPP_MODELS=vieneu_v3_turbo,crisperwhisper \
+  -DAUDIOCPP_DEPLOYMENT_BUILD=ON
 cmake --build build/macos-metal-release \
   --parallel "$(sysctl -n hw.logicalcpu)" \
   --target audiocpp_cli
@@ -111,11 +114,11 @@ cmake --build build/macos-metal-release \
 Linux and Windows use these commands from the audio.cpp checkout:
 
 ```sh
-scripts/build_linux.sh --backend cpu --model-set custom --models vieneu_v3_turbo,crisperwhisper --target audiocpp_cli
+scripts/build_linux.sh --backend cpu --model-set custom --models vieneu_v3_turbo,crisperwhisper --deployment-build --target audiocpp_cli
 ```
 
 ```powershell
-scripts\build_windows.ps1 -Preset windows-cpu-release -ModelSet custom -Models "vieneu_v3_turbo,crisperwhisper" -Target audiocpp_cli
+scripts\build_windows.ps1 -Preset windows-cpu-release -ModelSet custom -Models "vieneu_v3_turbo,crisperwhisper" -DeploymentBuild -Target audiocpp_cli
 ```
 
 For local development, set `TTS_MCP_AUDIOCPP_PATH` to the resulting CLI path.

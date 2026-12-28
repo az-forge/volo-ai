@@ -254,7 +254,7 @@ audiocpp_ps_command() {
   # quote inside a single-quoted string.
   local ps1q target="${2:-audiocpp_cli}"
   ps1q="$(printf '%s' "$1" | sed "s/'/''/g")"
-  printf '%s' "& '$ps1q' -Preset windows-cpu-release -ModelSet custom -Models '${AUDIOCPP_MODELS}' -Target ${target} -CpuArch baseline; if (-not \$?) { exit 1 }; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
+  printf '%s' "& '$ps1q' -Preset windows-cpu-release -ModelSet custom -Models '${AUDIOCPP_MODELS}' -Target ${target} -CpuArch baseline -DeploymentBuild; if (-not \$?) { exit 1 }; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 }
 
 build_audiocpp() {
@@ -267,13 +267,14 @@ build_audiocpp() {
         -DCMAKE_BUILD_TYPE=Release -DENGINE_ENABLE_CUDA=OFF -DENGINE_ENABLE_VULKAN=OFF \
         -DENGINE_ENABLE_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON \
         -DENGINE_ENABLE_OPENMP=OFF -DGGML_OPENMP=OFF \
-        -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS="$AUDIOCPP_MODELS"
+        -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS="$AUDIOCPP_MODELS" \
+        -DAUDIOCPP_DEPLOYMENT_BUILD=ON
       cmake --build "$AUDIOCPP_DIR/build/macos-metal-release" \
         --parallel "$(sysctl -n hw.logicalcpu)" --target audiocpp_cli audiocpp_server ;;
     linux)
       (cd "$AUDIOCPP_DIR" && bash scripts/build_linux.sh \
         --backend cpu --model-set custom --models "$AUDIOCPP_MODELS" \
-        --target audiocpp_cli --target audiocpp_server --native-cpu OFF) ;;
+        --target audiocpp_cli --target audiocpp_server --native-cpu OFF --deployment-build) ;;
     windows)
       local ps ps1
       ps="$(pick_powershell)"

@@ -220,6 +220,7 @@ jobs:
             -DGGML_OPENMP=OFF
             -DAUDIOCPP_MODEL_SET=custom
             -DAUDIOCPP_MODELS=vieneu_v3_turbo,crisperwhisper
+            -DAUDIOCPP_DEPLOYMENT_BUILD=ON
           )
           cmake -S audio.cpp -B audio.cpp/build/macos-metal-release "${cmake_args[@]}"
           cmake --build audio.cpp/build/macos-metal-release \
@@ -237,7 +238,8 @@ jobs:
             --models vieneu_v3_turbo,crisperwhisper \
             --target audiocpp_cli \
             --target audiocpp_server \
-            --native-cpu OFF
+            --native-cpu OFF \
+            --deployment-build
 
       - name: Build audio.cpp CLI on Windows
         if: matrix.os == 'windows'
@@ -249,7 +251,8 @@ jobs:
               -ModelSet custom `
               -Models "vieneu_v3_turbo,crisperwhisper" `
               -Target $target `
-              -CpuArch baseline
+              -CpuArch baseline `
+              -DeploymentBuild
             if ($LASTEXITCODE -ne 0) {
               throw "audio.cpp $target build failed with exit code $LASTEXITCODE"
             }

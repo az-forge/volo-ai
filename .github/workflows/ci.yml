@@ -140,7 +140,8 @@ jobs:
               -ModelSet custom `
               -Models "vieneu_v3_turbo,crisperwhisper" `
               -Target $target `
-              -CpuArch baseline
+              -CpuArch baseline `
+              -DeploymentBuild
             if ($LASTEXITCODE -ne 0) {
               throw "audio.cpp $target build failed with exit code $LASTEXITCODE"
             }
