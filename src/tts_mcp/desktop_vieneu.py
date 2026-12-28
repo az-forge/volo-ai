@@ -178,6 +178,27 @@ def _read_embedding(path: Path) -> list[float] | None:
     return values
 
 
+def audio_cpp_cli_path() -> Path | None:
+    """Return the bundled or configured audio.cpp CLI, or None."""
+    configured = os.environ.get("TTS_MCP_AUDIOCPP_PATH")
+    target = _target_triple() if getattr(sys, "frozen", False) else None
+    if configured:
+        candidate = Path(configured).expanduser()
+        if candidate.is_file() or target is None:
+            return candidate
+    if target:
+        suffix = ".exe" if target.endswith("windows-msvc") else ""
+        binary = Path(sys.executable).resolve().with_name(f"audiocpp-cli-{target}{suffix}")
+        if binary.is_file():
+            return binary
+        tauri_binary = binary.with_name(f"audiocpp-cli{suffix}")
+        return tauri_binary if tauri_binary.is_file() else binary
+    for candidate in _installed_app_audio_cpp_candidates():
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 class VieNeuProvider:
     """Download the pinned VieNeu assets and synthesize through audio.cpp."""
 
@@ -216,23 +237,7 @@ class VieNeuProvider:
         return self.root / ENCODER_FILE
 
     def _audio_cpp_path(self) -> Path | None:
-        configured = os.environ.get("TTS_MCP_AUDIOCPP_PATH")
-        target = _target_triple() if getattr(sys, "frozen", False) else None
-        if configured:
-            candidate = Path(configured).expanduser()
-            if candidate.is_file() or target is None:
-                return candidate
-        if target:
-            suffix = ".exe" if target.endswith("windows-msvc") else ""
-            binary = Path(sys.executable).resolve().with_name(f"audiocpp-cli-{target}{suffix}")
-            if binary.is_file():
-                return binary
-            tauri_binary = binary.with_name(f"audiocpp-cli{suffix}")
-            return tauri_binary if tauri_binary.is_file() else binary
-        for candidate in _installed_app_audio_cpp_candidates():
-            if candidate.is_file():
-                return candidate
-        return None
+        return audio_cpp_cli_path()
 
     @staticmethod
     def _audio_cpp_server_path(cli: Path) -> Path | None:

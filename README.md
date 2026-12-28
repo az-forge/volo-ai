@@ -124,7 +124,11 @@ under `/usr/lib` on Linux), then `audiocpp_cli` on `PATH`. The Linux AppImage
 has no fixed path, so set the variable there. When an `audiocpp_server` (or
 `audiocpp-server-<target>`) executable sits beside that CLI, VieNeu keeps the
 model loaded in it between requests; set `TTS_MCP_AUDIOCPP_SERVER=0` to always
-use the CLI. Set `TTS_MCP_FFMPEG_PATH` when FFmpeg is not on
+use the CLI. The same CLI also transcribes with Whisper, detecting the
+spoken language, after a one-time download of its model (about 1 GB);
+`TTS_MCP_AUDIOCPP_WHISPER=0` keeps the Python Whisper instead, and on NVIDIA
+GPUs Python Whisper stays the default unless the variable is `1`. Set
+`TTS_MCP_FFMPEG_PATH` when FFmpeg is not on
 `PATH`; VieNeu needs it for reference-audio cloning, and MP3 export also needs
 FFmpeg.
 

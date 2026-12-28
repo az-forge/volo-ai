@@ -4,7 +4,11 @@
 # then calls local_build_main. Compatible with bash 3.2 (stock macOS bash).
 set -euo pipefail
 
-AUDIOCPP_TAG="v0.9.0"
+AUDIOCPP_TAG="v0.9.9"
+# Model families built into the bundled CLI and server.
+AUDIOCPP_MODELS="vieneu_v3_turbo,crisperwhisper"
+# Applied on top of AUDIOCPP_TAG; adds Whisper language detection.
+AUDIOCPP_PATCHES=(patches/audiocpp/*.patch)
 AUDIOCPP_REPO="https://github.com/0xShug0/audio.cpp.git"
 AUDIOCPP_DIR="build/audio.cpp"
 SIDECAR_DIR="apps/desktop/src-tauri/sidecar/tts-sidecar"
@@ -209,9 +213,14 @@ ensure_audiocpp_checkout() {
       || die "${AUDIOCPP_DIR} exists but is not a git checkout at tag ${AUDIOCPP_TAG}; move it aside or fix it yourself — the script never deletes or resets an existing checkout."
     [[ "$head" == "$tag_commit" ]] \
       || die "${AUDIOCPP_DIR} is checked out at ${head}, not ${AUDIOCPP_TAG} (${tag_commit}); switch it or move it aside yourself — the script never deletes or resets an existing checkout."
-    [[ -z "$(git -C "$AUDIOCPP_DIR" status --porcelain 2>/dev/null)" ]] \
-      || die "${AUDIOCPP_DIR} is at ${AUDIOCPP_TAG} but has uncommitted changes; clean it yourself or move it aside — the script never deletes or resets an existing checkout."
+    if [[ -n "$(git -C "$AUDIOCPP_DIR" status --porcelain 2>/dev/null)" ]]; then
+      audiocpp_patches_applied \
+        || die "${AUDIOCPP_DIR} is at ${AUDIOCPP_TAG} but has changes other than Volo AI's patches; clean it yourself or move it aside — the script never deletes or resets an existing checkout."
+      info "Reusing patched audio.cpp ${AUDIOCPP_TAG} checkout at ${AUDIOCPP_DIR}"
+      return
+    fi
     info "Reusing audio.cpp ${AUDIOCPP_TAG} checkout at ${AUDIOCPP_DIR}"
+    apply_audiocpp_patches
     return
   fi
   [[ ! -e "$AUDIOCPP_DIR" ]] \
@@ -219,6 +228,24 @@ ensure_audiocpp_checkout() {
   info "Cloning audio.cpp ${AUDIOCPP_TAG} into ${AUDIOCPP_DIR}"
   mkdir -p build
   git clone --depth 1 --branch "$AUDIOCPP_TAG" "$AUDIOCPP_REPO" "$AUDIOCPP_DIR"
+  apply_audiocpp_patches
+}
+
+apply_audiocpp_patches() {
+  local patch
+  for patch in "${AUDIOCPP_PATCHES[@]}"; do
+    info "Applying $(basename "$patch") to audio.cpp"
+    git -C "$AUDIOCPP_DIR" apply "$(pwd -P)/$patch"
+  done
+}
+
+audiocpp_patches_applied() {
+  # True when the checkout's only changes are exactly the patches, applied.
+  local patch
+  for patch in "${AUDIOCPP_PATCHES[@]}"; do
+    git -C "$AUDIOCPP_DIR" apply --reverse --check "$(pwd -P)/$patch" 2>/dev/null || return 1
+  done
+  ! git -C "$AUDIOCPP_DIR" status --porcelain | grep -qv '^ M '
 }
 
 audiocpp_ps_command() {
@@ -227,11 +254,11 @@ audiocpp_ps_command() {
   # quote inside a single-quoted string.
   local ps1q target="${2:-audiocpp_cli}"
   ps1q="$(printf '%s' "$1" | sed "s/'/''/g")"
-  printf '%s' "& '$ps1q' -Preset windows-cpu-release -ModelSet custom -Models 'vieneu_v3_turbo' -Target ${target} -CpuArch baseline; if (-not \$?) { exit 1 }; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
+  printf '%s' "& '$ps1q' -Preset windows-cpu-release -ModelSet custom -Models '${AUDIOCPP_MODELS}' -Target ${target} -CpuArch baseline; if (-not \$?) { exit 1 }; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 }
 
 build_audiocpp() {
-  info "Building audio.cpp CLI and server (${AUDIOCPP_TAG}, vieneu_v3_turbo)"
+  info "Building audio.cpp CLI and server (${AUDIOCPP_TAG}, ${AUDIOCPP_MODELS})"
   case "$LOCAL_BUILD_OS" in
     macos)
       # Metal with the embedded library keeps CPU and needs no external shader
@@ -240,12 +267,12 @@ build_audiocpp() {
         -DCMAKE_BUILD_TYPE=Release -DENGINE_ENABLE_CUDA=OFF -DENGINE_ENABLE_VULKAN=OFF \
         -DENGINE_ENABLE_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON \
         -DENGINE_ENABLE_OPENMP=OFF -DGGML_OPENMP=OFF \
-        -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=vieneu_v3_turbo
+        -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS="$AUDIOCPP_MODELS"
       cmake --build "$AUDIOCPP_DIR/build/macos-metal-release" \
         --parallel "$(sysctl -n hw.logicalcpu)" --target audiocpp_cli audiocpp_server ;;
     linux)
       (cd "$AUDIOCPP_DIR" && bash scripts/build_linux.sh \
-        --backend cpu --model-set custom --models vieneu_v3_turbo \
+        --backend cpu --model-set custom --models "$AUDIOCPP_MODELS" \
         --target audiocpp_cli --target audiocpp_server --native-cpu OFF) ;;
     windows)
       local ps ps1

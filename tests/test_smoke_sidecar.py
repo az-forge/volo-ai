@@ -12,6 +12,9 @@ from unittest.mock import patch
 
 from scripts import smoke_sidecar
 
+# Passes both --help and --list-loaders checks of the bundled CLI.
+CLI_OK_STDOUT = "ok\ncrisperwhisper: asr (offline|streaming)\n"
+
 
 class _FakeStdin:
     def __init__(self) -> None:
@@ -90,7 +93,7 @@ def _vieneu_status() -> dict:
 def _run_main(sidecar_dir: Path, proc: _FakeProcess, extra_env: dict | None = None):
     """Run smoke_sidecar.main() with fakes; returns (exit, stdout, stderr, popen)."""
     ok_check = subprocess.CompletedProcess(
-        args=[], returncode=0, stdout="ok", stderr=""
+        args=[], returncode=0, stdout=CLI_OK_STDOUT, stderr=""
     )
     patched_env = dict(os.environ)
     patched_env.update(extra_env or {})
@@ -183,7 +186,7 @@ class SmokeSidecarTests(_SmokeCase):
     def test_main_fails_when_bundled_audiocpp_is_missing(self):
         sidecar_dir = self._staged([])
         ok_check = subprocess.CompletedProcess(
-            args=[], returncode=0, stdout="ok", stderr=""
+            args=[], returncode=0, stdout=CLI_OK_STDOUT, stderr=""
         )
         with (
             patch.object(sys, "argv", ["smoke_sidecar.py", str(sidecar_dir)]),
@@ -200,7 +203,7 @@ class SmokeSidecarTests(_SmokeCase):
     def test_main_fails_when_only_unrelated_audiocpp_files_exist(self):
         sidecar_dir = self._staged(["audiocpp-cli.txt", "audiocpp-cli.bak"])
         ok_check = subprocess.CompletedProcess(
-            args=[], returncode=0, stdout="ok", stderr=""
+            args=[], returncode=0, stdout=CLI_OK_STDOUT, stderr=""
         )
         with (
             patch.object(sys, "argv", ["smoke_sidecar.py", str(sidecar_dir)]),
@@ -227,7 +230,7 @@ class SmokeSidecarTests(_SmokeCase):
             ]
         )
         ok_check = subprocess.CompletedProcess(
-            args=[], returncode=0, stdout="ok", stderr=""
+            args=[], returncode=0, stdout=CLI_OK_STDOUT, stderr=""
         )
         with (
             patch.object(sys, "argv", ["smoke_sidecar.py", str(sidecar_dir)]),
@@ -246,11 +249,29 @@ class SmokeSidecarTests(_SmokeCase):
         self.assertIn([str(audiocpp), "--help"], commands)
         self.assertEqual(commands[-1], [str(sidecar_dir / exe_name), "--import-check"])
 
+    def test_main_fails_without_the_whisper_loader(self):
+        sidecar_dir = self._staged(["audiocpp-cli-x86_64-unknown-linux-gnu"])
+        no_whisper = subprocess.CompletedProcess(
+            args=[], returncode=0, stdout="registered_loaders=1\nvieneu_v3_turbo: tts\n", stderr=""
+        )
+        with (
+            patch.object(sys, "argv", ["smoke_sidecar.py", str(sidecar_dir)]),
+            patch.object(smoke_sidecar.subprocess, "run", return_value=no_whisper),
+            patch.object(smoke_sidecar.subprocess, "Popen") as popen,
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+        ):
+            result = smoke_sidecar.main()
+
+        self.assertEqual(result, 1)
+        popen.assert_not_called()
+        self.assertIn("crisperwhisper", errors.getvalue())
+
     def test_main_fails_when_import_check_fails(self):
         audiocpp_name = "audiocpp-cli-x86_64-unknown-linux-gnu"
         sidecar_dir = self._staged([audiocpp_name])
         proc = _FakeProcess(['{"ok": false, "error": {"code": "invalid_json"}}\n'])
-        ok_check = subprocess.CompletedProcess(args=[], returncode=0, stdout="ok", stderr="")
+        ok_check = subprocess.CompletedProcess(args=[], returncode=0, stdout=CLI_OK_STDOUT, stderr="")
         failed_import = subprocess.CompletedProcess(
             args=[],
             returncode=1,
@@ -286,7 +307,7 @@ class SmokeSidecarTests(_SmokeCase):
             ]
         )
         ffmpeg_check = subprocess.CompletedProcess(
-            args=[], returncode=0, stdout="ffmpeg version 7.1", stderr=""
+            args=[], returncode=0, stdout="ffmpeg version 7.1\n" + CLI_OK_STDOUT, stderr=""
         )
         with (
             patch.object(sys, "argv", ["smoke_sidecar.py", str(sidecar_dir)]),

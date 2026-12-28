@@ -144,6 +144,24 @@ def _check_bundled_audiocpp(sidecar_dir: Path) -> int:
         )
         return 1
     print(f"bundled audio.cpp CLI: {audiocpp.name}")
+    try:
+        loaders = subprocess.run(
+            [str(audiocpp), "--list-loaders"], capture_output=True, text=True, timeout=60
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"smoke_sidecar: bundled audio.cpp CLI cannot list loaders: {exc}", file=sys.stderr)
+        return 1
+    # Transcription goes through audio.cpp's Whisper loader; without it the app
+    # silently falls back to the much heavier Python Whisper.
+    if not any(
+        line.strip().startswith("crisperwhisper:") for line in loaders.stdout.splitlines()
+    ):
+        print(
+            "smoke_sidecar: bundled audio.cpp CLI has no crisperwhisper (Whisper) loader",
+            file=sys.stderr,
+        )
+        return 1
+    print("bundled audio.cpp Whisper loader: crisperwhisper")
     server = audiocpp.with_name(audiocpp.name.replace("audiocpp-cli-", "audiocpp-server-", 1))
     if server.is_file():
         try:
