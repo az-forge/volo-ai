@@ -217,6 +217,9 @@ function SettingsView({
     ["mcp", copy.mcpTab],
   ];
   const assets = [copy.setupAssetOmniVoice, copy.setupAssetTokenizer, copy.setupAssetWhisper];
+  // The summary and the "Model details" badge describe the provider in use; OmniVoice's own
+  // files are reported separately below (modelReady is OmniVoice-only).
+  const selectedProviderReady = providerIsReady(providers?.[selectedProvider]);
   const providerChoices: Array<[ProviderId, string]> = [
     ["omnivoice", copy.providerOmni],
     ["vieneu", copy.providerVieNeu],
@@ -228,23 +231,23 @@ function SettingsView({
         title={copy.studioSettings}
         description={copy.settingsCopy}
         action={
-          <Button variant="secondary" onClick={onBack}>
+          <Button variant="secondary" size="sm" onClick={onBack}>
             <ChevronRight className="size-4 rotate-180" />
             {copy.backToSynthesize}
           </Button>
         }
       />
       <Card className="mb-5 rounded-xl">
-        <CardContent className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CardContent className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_minmax(0,1.3fr)]">
           <Metric
             label={copy.engine}
             value={engineOnline ? copy.engineReady : copy.engineUnavailable}
             tone={engineOnline ? "success" : "destructive"}
           />
           <Metric
-            label={copy.chooseProvider}
-            value={`${selectedProvider === "vieneu" ? copy.providerVieNeu : copy.providerOmni} · ${modelReady ? copy.ready : copy.unavailable}`}
-            tone={modelReady ? "success" : "destructive"}
+            label={copy.currentProvider}
+            value={`${selectedProvider === "vieneu" ? copy.providerVieNeu : copy.providerOmni} · ${selectedProviderReady ? copy.ready : copy.unavailable}`}
+            tone={selectedProviderReady ? "success" : "destructive"}
           />
           <Metric label={copy.device} value={device.toUpperCase()} />
           <Metric
@@ -261,7 +264,7 @@ function SettingsView({
         }}
         className="gap-5"
       >
-        <TabsList className="mb-0 w-full overflow-x-auto" aria-label={copy.studioSettings}>
+        <TabsList className="mb-0 max-w-full overflow-x-auto" aria-label={copy.studioSettings}>
           {tabs.map(([value, label]) => (
             <TabsTrigger key={value} value={value}>
               {label}
@@ -448,8 +451,8 @@ function SettingsView({
                   <CardDescription className="mt-2">{copy.modelDescription}</CardDescription>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Badge variant={modelReady ? "success" : "destructive"}>
-                    {modelReady ? copy.ready : copy.unavailable}
+                  <Badge variant={selectedProviderReady ? "success" : "destructive"}>
+                    {selectedProviderReady ? copy.ready : copy.unavailable}
                   </Badge>
                   <Button
                     variant="secondary"
@@ -495,16 +498,23 @@ function SettingsView({
                               {providerIsReady(status) ? copy.ready : copy.unavailable}
                             </Badge>
                           </div>
-                          <div className="mt-4 flex flex-wrap gap-2">
-                            <Button
-                              size="sm"
-                              variant={isActive ? "secondary" : "ghost"}
-                              disabled={isActive || !isReady}
-                              title={!isReady ? copy.providerNotReadyHint : undefined}
-                              onClick={() => onSelectProvider(id)}
-                            >
-                              {isActive ? copy.activeProvider : copy.selectProvider}
-                            </Button>
+                          <div className="mt-4 flex flex-wrap items-center gap-2">
+                            {isActive ? (
+                              <span className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-(--success-border) bg-(--success-surface) px-3 text-xs font-semibold text-(--success)">
+                                <Check className="size-3.5" />
+                                {copy.activeProvider}
+                              </span>
+                            ) : (
+                              isReady && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => onSelectProvider(id)}
+                                >
+                                  {copy.selectProvider}
+                                </Button>
+                              )
+                            )}
                             {!status?.model_ready && !isInstalling && (
                               <Button
                                 size="sm"
@@ -628,17 +638,21 @@ function SettingsView({
                 <div className="rounded-2xl border border-(--border) bg-(--surface-muted) p-5">
                   <div className="flex items-end justify-between gap-4">
                     <Metric
-                      label={copy.modelPackage}
+                      label={copy.omniVoiceFiles}
                       value={modelReady ? copy.verifiedAssets : copy.unverifiedAssets}
                     />
-                    <span className="font-mono text-lg font-semibold text-(--accent)">
-                      {modelProgress !== null ? `${modelProgress}%` : "—"}
-                    </span>
+                    {modelProgress !== null && (
+                      <span className="font-mono text-lg font-semibold text-(--accent)">
+                        {`${modelProgress}%`}
+                      </span>
+                    )}
                   </div>
                   <Progress value={modelProgress} className="mt-5" />
-                  <p className="mt-3 text-xs text-(--muted-foreground)">
-                    {engineOnline ? copy.offlineEngine : copy.unavailable}
-                  </p>
+                  {!modelReady && (
+                    <p className="mt-3 text-xs text-(--muted-foreground)">
+                      {copy.modelNotDownloaded}
+                    </p>
+                  )}
                 </div>
                 <div className="mt-5 grid gap-3 md:grid-cols-3">
                   {assets.map((asset) => (
@@ -659,31 +673,35 @@ function SettingsView({
                   ))}
                 </div>
                 <div className="mt-6 grid gap-x-4 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-                  <Metric label={copy.modelId} value={modelId} />
-                  <Metric label={copy.tokenizerId} value={tokenizerId} />
-                  <Metric label={copy.asrModelId} value={asrModelId} />
+                  <Metric size="sm" label={copy.modelId} value={modelId} />
+                  <Metric size="sm" label={copy.tokenizerId} value={tokenizerId} />
+                  <Metric size="sm" label={copy.asrModelId} value={asrModelId} />
                   <Metric
+                    size="sm"
                     label={copy.connection}
                     value={engineOnline ? copy.offlineEngine : copy.unavailable}
                   />
                   <Metric
+                    size="sm"
                     label={copy.device}
                     value={backendLabel(providers?.[selectedProvider]?.backend ?? device, copy)}
                   />
                   {resources?.peak_rss_bytes != null && (
                     <Metric
+                      size="sm"
                       label={copy.peakMemory}
                       value={formatMegabytes(resources.peak_rss_bytes)}
                     />
                   )}
                   {resources?.gpu_memory_bytes != null && (
                     <Metric
+                      size="sm"
                       label={copy.gpuMemory}
                       value={formatMegabytes(resources.gpu_memory_bytes)}
                     />
                   )}
-                  <Metric label={copy.languages} value="EN · VI" />
-                  <Metric label={copy.sampleRate} value="24 KHZ" />
+                  <Metric size="sm" label={copy.languages} value="EN · VI" />
+                  <Metric size="sm" label={copy.sampleRate} value="24 KHZ" />
                 </div>
                 {(setupError || modelStatusError) && (
                   <div className="mt-5">

@@ -104,8 +104,9 @@ function LogsView({
         {[
           [logs.length, copy.requests, "default"],
           [successCount, copy.success, "success"],
-          [errorCount, copy.errors, "destructive"],
-          [runningCount, copy.filterRunning, "accent"],
+          // Only colour a count when there is something to look at.
+          [errorCount, copy.errors, errorCount > 0 ? "destructive" : "default"],
+          [runningCount, copy.filterRunning, runningCount > 0 ? "accent" : "default"],
         ].map(([value, label, tone]) => (
           <Card key={String(label)} className="rounded-xl">
             <CardContent className="p-4">

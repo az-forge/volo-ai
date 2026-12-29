@@ -23,7 +23,7 @@ function PageHeader({
           <span className="h-px w-3.5 bg-(--accent)" aria-hidden="true" />
           {eyebrow}
         </p>
-        <h1 className="mt-2 text-[31px] font-semibold leading-[1.08] tracking-[-0.035em] text-(--foreground) sm:text-[34px]">
+        <h1 className="mt-2 text-[26px] font-semibold leading-[1.1] tracking-[-0.03em] text-(--foreground) sm:text-[28px]">
           {title}
         </h1>
         {description && (
