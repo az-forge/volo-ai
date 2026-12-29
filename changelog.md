@@ -6,6 +6,9 @@
 
 - Model downloads now show their progress. Downloading OmniVoice shows one bar for both of its model files with the percent and size (for example "42% · 960 / 2,179 MB"), in Settings → Model and on the Engine card in the sidebar, even while VieNeu-TTS is the selected provider. In 0.4.0 the bar and any download error only appeared for the selected provider, so the OmniVoice download looked stuck when VieNeu was selected.
 - If an OmniVoice or VieNeu download fails, its error now shows on that provider's card in Settings.
+- Settings now shows the selected provider's own status at the top, so it no longer says "VieNeu-TTS · UNAVAILABLE" while VieNeu is active.
+- Buttons, chips, toggles and text render at their designed size and weight again, and long values are cut short instead of wrapping onto two lines.
+- In Voice profiles, the search box has its own row, the filters read "All types" and "All languages", and "Listen" matches "Use voice".
 
 ## v0.4.0
 
