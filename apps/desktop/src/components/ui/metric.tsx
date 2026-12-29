@@ -25,8 +25,9 @@ function Metric({
         {label}
       </p>
       <p
+        title={value}
         className={cn(
-          "mt-1 truncate text-2xl font-semibold leading-none tracking-[-0.04em] tabular-nums",
+          "mt-1.5 truncate text-xl font-semibold leading-tight tracking-[-0.03em] tabular-nums",
           toneClass,
         )}
       >
