@@ -1,3 +1,26 @@
+## 2026-12-29
+
+Source state at read time: branch `perf/53-omnivoice-audiocpp`
+
+- Page: `architecture/overview.md`
+  Sources:
+  - `src/tts_mcp/engine.py`
+  - `src/tts_mcp/audiocpp_omnivoice.py`
+  - `src/tts_mcp/omnivoice_prompt.py`
+  - `src/tts_mcp/omnivoice_text.py`
+  - `patches/audiocpp/0002-omnivoice-reference-tokens.patch`
+  - `patches/audiocpp/0003-omnivoice-pad-fade-options.patch`
+  - `.github/workflows/release.yml`
+  - `scripts/bundle_cuda_libraries.py`
+- Page: `workflows/desktop-video-transcription.md`
+  Sources:
+  - `src/tts_mcp/audiocpp_whisper.py`
+  - `src/tts_mcp/engine.py`
+- Page: `INDEX.md`, `workflows/desktop-runtime-diagnostics.md`
+  Sources:
+  - `.github/workflows/release.yml`
+  - `scripts/bundle_cuda_libraries.py`
+
 ## 2026-12-28
 
 Source state at read time: branch `feat/51-idle-unload-setting`

@@ -218,8 +218,6 @@ class SidecarBuildTests(unittest.TestCase):
             self.assertEqual(
                 collected,
                 [
-                    "omnivoice",
-                    "kernels",
                     "vieneu",
                     "vieneu_utils",
                     "sea_g2p",

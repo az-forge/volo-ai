@@ -267,27 +267,19 @@ Evidence: `src/tts_mcp/transcribe.py`, `src/tts_mcp/desktop.py`, `tests/test_des
    (`amx-community/whisper-large-v3-turbo-GGUF`, about 934 MB, under
    `models/whisper-large-v3-turbo-GGUF/`) once, as `asr_model` progress
    events that the view shows under the transcribe step. It does this only
-   when the audio.cpp CLI lists the `crisperwhisper` loader and the device is
-   not CUDA (`TTS_MCP_AUDIOCPP_WHISPER=1` forces it, `0` turns it off). A
-   failed download is logged and transcription falls back; a cancel stops it.
-   `Engine.transcribe_with_timestamps` then runs `audiocpp_cli --task asr
+   when the audio.cpp CLI lists the `crisperwhisper` loader; a cancel stops
+   it. `Engine.transcribe_with_timestamps` then runs `audiocpp_cli --task asr
    --family crisperwhisper --request-option language=auto --words-out` on a
-   16-bit WAV (Metal on macOS with a CPU retry, CPU elsewhere). The app's
+   16-bit WAV (on the build's GPU, Metal or CUDA, with a CPU retry that
+   sticks for the session; CPU elsewhere). The app's
    audio.cpp build carries `patches/audiocpp/0001-crisperwhisper-detect-language.patch`,
    which adds `language=auto`: one decoder step after `<|startoftranscript|>`
    picks the highest-scoring language token, as openai/whisper does, and the
    first window reuses that encoder pass. Word timestamps take the
    transcript's punctuation (audio.cpp drops it from words) and become chunks that
    end at sentence punctuation, a pause over 1 s, or 7 s. The run is a
-   separate process, so renders do not wait on it. When the GGUF or CLI is
-   missing or a run fails (the CLI is then not retried until it changes),
-   the sidecar reads the WAV through soundfile and
-   runs the engine's own Whisper pipeline (`Engine._asr`, loaded alone on
-   first use without OmniVoice; fp16 on CUDA and MPS, fp32 on CPU) with
-   `return_timestamps=True` and no `chunk_length_s`, so audio longer than 30 seconds uses Whisper's sequential
-   long-form decoding; the model detects the spoken language and no
-   translation is applied. Chunked decoding was dropped because it merged
-   minutes of speech into single segments and lost words on long videos.
+   separate process, so renders do not wait on it. There is no Python
+   Whisper fallback: a run that fails on the CPU fails the request.
 7. Valid `(start, end)` chunks become sequentially numbered
    `HH:MM:SS,mmm` SRT blocks; a missing chunk end falls back to the video
    duration. A chunk longer than `MAX_CUE_SECONDS` (7 s) is split into

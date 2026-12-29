@@ -6,7 +6,7 @@ set -euo pipefail
 
 AUDIOCPP_TAG="v0.9.9"
 # Model families built into the bundled CLI and server.
-AUDIOCPP_MODELS="vieneu_v3_turbo,crisperwhisper"
+AUDIOCPP_MODELS="vieneu_v3_turbo,crisperwhisper,omnivoice"
 # Applied on top of AUDIOCPP_TAG; adds Whisper language detection.
 AUDIOCPP_PATCHES=(patches/audiocpp/*.patch)
 AUDIOCPP_REPO="https://github.com/0xShug0/audio.cpp.git"
@@ -184,24 +184,8 @@ ensure_venv() {
 
 install_python_deps() {
   info "Installing Python build dependencies into .venv"
-  if [[ "$LOCAL_BUILD_OS" == "linux" ]]; then
-    "$VENV_PYTHON" -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-      -c requirements-linux-cpu.txt 'torch==2.10.0+cpu' 'torchaudio==2.10.0+cpu'
-    "$VENV_PYTHON" -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-      -c requirements-linux-cpu.txt -e '.[mp3,desktop-vieneu]'
-    "$VENV_PYTHON" -m pip install -r requirements-build.txt
-    "$VENV_PYTHON" - <<'PY'
-import torch
-import torchaudio
-
-assert torch.version.cuda is None, f"Expected CPU torch, got {torch.version.cuda}"
-assert "+cpu" in torch.__version__ and "+cpu" in torchaudio.__version__
-print(f"Verified CPU-only runtime: torch={torch.__version__}, torchaudio={torchaudio.__version__}")
-PY
-  else
-    "$VENV_PYTHON" -m pip install -e '.[mp3,desktop-vieneu]'
-    "$VENV_PYTHON" -m pip install -r requirements-build.txt
-  fi
+  "$VENV_PYTHON" -m pip install -e '.[mp3,desktop-vieneu]'
+  "$VENV_PYTHON" -m pip install -r requirements-build.txt
 }
 
 ensure_audiocpp_checkout() {

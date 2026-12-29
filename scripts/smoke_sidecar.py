@@ -151,17 +151,18 @@ def _check_bundled_audiocpp(sidecar_dir: Path) -> int:
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"smoke_sidecar: bundled audio.cpp CLI cannot list loaders: {exc}", file=sys.stderr)
         return 1
-    # Transcription goes through audio.cpp's Whisper loader; without it the app
-    # silently falls back to the much heavier Python Whisper.
-    if not any(
-        line.strip().startswith("crisperwhisper:") for line in loaders.stdout.splitlines()
-    ):
-        print(
-            "smoke_sidecar: bundled audio.cpp CLI has no crisperwhisper (Whisper) loader",
-            file=sys.stderr,
-        )
-        return 1
-    print("bundled audio.cpp Whisper loader: crisperwhisper")
+    # OmniVoice and Whisper run only through these loaders; a build without
+    # one cannot speak or transcribe at all.
+    for family, label in (("crisperwhisper", "Whisper"), ("omnivoice", "OmniVoice")):
+        if not any(
+            line.strip().startswith(f"{family}:") for line in loaders.stdout.splitlines()
+        ):
+            print(
+                f"smoke_sidecar: bundled audio.cpp CLI has no {family} ({label}) loader",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"bundled audio.cpp {label} loader: {family}")
     server = audiocpp.with_name(audiocpp.name.replace("audiocpp-cli-", "audiocpp-server-", 1))
     if server.is_file():
         try:
@@ -186,10 +187,10 @@ IMPORT_CHECK_TIMEOUT = 300.0
 
 
 def _check_imports(executable: Path, data_dir: str) -> int:
-    """Import OmniVoice and Whisper in the frozen sidecar, without any model.
+    """Import the OmniVoice and Whisper code in the frozen sidecar, without any model.
 
     The protocol checks below only drive VieNeu, so a bundle that cannot import
-    OmniVoice (0.3.0 missed kernels' data file) would otherwise ship.
+    that code (0.3.0 missed a package data file) would otherwise ship.
     """
     env = dict(os.environ, TTS_MCP_DATA_DIR=data_dir)
     started = time.perf_counter()

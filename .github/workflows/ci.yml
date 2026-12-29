@@ -61,11 +61,9 @@ jobs:
         run: |
           # Model runtimes are lazy imports; unit tests only need these dependencies.
           python -m pip install --editable . --no-deps
-          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-            -c requirements-linux-cpu.txt \
-            'mcp==2.3.0' 'numpy>=1.24.0' 'soundfile>=0.12.0' \
-            'huggingface_hub>=0.30.0' 'yt-dlp>=2026.8.19' 'packaging' \
-            'torch==2.10.0+cpu'
+          python -m pip install \
+            'mcp==2.3.0' 'numpy>=1.24.0' 'soundfile>=0.12.0' 'pydub>=0.25.1' \
+            'huggingface_hub>=0.30.0' 'yt-dlp>=2026.8.19' 'packaging'
 
       - name: Run Python tests and compile check
         run: |
@@ -138,7 +136,7 @@ jobs:
             & .\audio.cpp\scripts\build_windows.ps1 `
               -Preset windows-cpu-release `
               -ModelSet custom `
-              -Models "vieneu_v3_turbo,crisperwhisper" `
+              -Models "vieneu_v3_turbo,crisperwhisper,omnivoice" `
               -Target $target `
               -CpuArch baseline `
               -DeploymentBuild

@@ -95,9 +95,12 @@ Evidence: `apps/desktop/src/App.tsx`, `apps/desktop/src/lib/diagnostics.ts`, `ap
 
 ## Flow
 
-Linux x64 release CI pins CPU-only Torch and torchaudio for the normal desktop
-sidecar. A separate job builds a CUDA-enabled sidecar without rebuilding the
-audio.cpp CLI or Tauri bundle. The CUDA sidecar uses PyInstaller onedir mode;
+The normal Linux x64 desktop sidecar runs audio.cpp on the CPU and has no
+PyTorch. A separate job installs the CUDA toolkit, builds audio.cpp with CUDA,
+copies the CUDA runtime and cuBLAS libraries beside it
+(`scripts/bundle_cuda_libraries.py`, RUNPATH `$ORIGIN`; `libcuda.so.1` comes
+from the user's driver), and builds the CUDA sidecar without the Tauri
+bundle. The CUDA sidecar uses PyInstaller onedir mode;
 the job streams its files into a gzip-compressed POSIX PAX tar archive and
 splits that archive into numbered release parts under the same app-version tag.
 The format-2 manifest records the archive size and SHA-256, expanded file size,
@@ -198,8 +201,9 @@ or disk writes, and does not log GPU details.
   the entrypoint are validated before the installed worker is selected. Archive
   and expanded file sizes are each limited to 20 GB, there can be at most
   100,000 members, and each release part is below 1.9 GB.
-- A CUDA health check must initialize a CUDA-enabled Torch build, allocate on
-  the device, and synchronize before startup selects the optional sidecar.
+- A CUDA health check (`--runtime-check`) must find a CUDA audio.cpp build
+  whose `--list-devices` lists a `CUDA:` device before startup selects the
+  optional sidecar. A render that still fails on the GPU retries on the CPU.
 - Runtime management requires internet access; CPU synthesis remains available
   without the optional download or a compatible GPU and driver.
 
@@ -261,8 +265,7 @@ or disk writes, and does not log GPU details.
 ## Sources
 
 - `.github/workflows/release.yml`
-- `requirements-linux-cpu.txt`
-- `requirements-linux-cuda.txt`
+- `scripts/bundle_cuda_libraries.py`
 - `scripts/build_sidecar.py`
 - `scripts/package_cuda_runtime.py`
 - `scripts/release_manifest.py`

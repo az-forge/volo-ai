@@ -219,7 +219,7 @@ jobs:
             -DENGINE_ENABLE_OPENMP=OFF
             -DGGML_OPENMP=OFF
             -DAUDIOCPP_MODEL_SET=custom
-            -DAUDIOCPP_MODELS=vieneu_v3_turbo,crisperwhisper
+            -DAUDIOCPP_MODELS=vieneu_v3_turbo,crisperwhisper,omnivoice
             -DAUDIOCPP_DEPLOYMENT_BUILD=ON
           )
           cmake -S audio.cpp -B audio.cpp/build/macos-metal-release "${cmake_args[@]}"
@@ -235,7 +235,7 @@ jobs:
           scripts/build_linux.sh \
             --backend cpu \
             --model-set custom \
-            --models vieneu_v3_turbo,crisperwhisper \
+            --models vieneu_v3_turbo,crisperwhisper,omnivoice \
             --target audiocpp_cli \
             --target audiocpp_server \
             --native-cpu OFF \
@@ -249,7 +249,7 @@ jobs:
             & .\audio.cpp\scripts\build_windows.ps1 `
               -Preset windows-cpu-release `
               -ModelSet custom `
-              -Models "vieneu_v3_turbo,crisperwhisper" `
+              -Models "vieneu_v3_turbo,crisperwhisper,omnivoice" `
               -Target $target `
               -CpuArch baseline `
               -DeploymentBuild
@@ -264,24 +264,11 @@ jobs:
           python -m pip install -e '.[mp3,desktop-vieneu]'
           python -m pip install -r requirements-build.txt
 
-      - name: Install CPU-only Linux Python dependencies
+      - name: Install Linux Python dependencies
         if: matrix.os == 'linux'
         run: |
-          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-            -c requirements-linux-cpu.txt \
-            'torch==2.10.0+cpu' 'torchaudio==2.10.0+cpu'
-          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-            -c requirements-linux-cpu.txt \
-            -e '.[mp3,desktop-vieneu]'
+          python -m pip install -e '.[mp3,desktop-vieneu]'
           python -m pip install -r requirements-build.txt
-          python - <<'PY'
-          import torch
-          import torchaudio
-
-          assert torch.version.cuda is None, f"Expected CPU torch, got {torch.version.cuda}"
-          assert "+cpu" in torch.__version__ and "+cpu" in torchaudio.__version__
-          print(f"Verified CPU-only runtime: torch={torch.__version__}, torchaudio={torchaudio.__version__}")
-          PY
 
       - name: Install Python desktop dependencies on Windows
         if: matrix.os == 'windows'
@@ -550,33 +537,66 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes ffmpeg patchelf
+          sudo apt-get install --yes build-essential cmake ffmpeg patchelf
 
-      - name: Install CUDA Python dependencies
+      - name: Install the CUDA toolkit
         run: |
-          python -m pip install --extra-index-url https://download.pytorch.org/whl/cu128 \
-            -c requirements-linux-cuda.txt \
-            'torch==2.10.0+cu128' 'torchaudio==2.10.0+cu128'
-          python -m pip install --extra-index-url https://download.pytorch.org/whl/cu128 \
-            -c requirements-linux-cuda.txt \
-            -e '.[mp3,desktop-vieneu]'
-          python -m pip install -r requirements-build.txt
-          python - <<'PY'
-          import torch
-          import torchaudio
+          # NVIDIA's own Ubuntu repository. The runner has no GPU; nvcc only
+          # compiles the kernels, and the libraries below ship with the add-on.
+          wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install --yes cuda-nvcc-12-8 cuda-cudart-dev-12-8 libcublas-dev-12-8
+          echo "/usr/local/cuda-12.8/bin" >> "$GITHUB_PATH"
+          echo "CUDAToolkit_ROOT=/usr/local/cuda-12.8" >> "$GITHUB_ENV"
 
-          assert torch.version.cuda is not None, "Expected a CUDA-enabled torch build"
-          assert "+cu128" in torch.__version__ and "+cu128" in torchaudio.__version__
-          print(f"Verified CUDA runtime: torch={torch.__version__}, torchaudio={torchaudio.__version__}")
-          PY
+      - name: Check out audio.cpp v0.9.9 with Volo AI's patches
+        shell: bash
+        run: |
+          git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
+          for patch in patches/audiocpp/*.patch; do
+            git -C audio.cpp apply "$GITHUB_WORKSPACE/$patch"
+          done
+
+      - name: Build audio.cpp CLI and server with CUDA
+        shell: bash
+        working-directory: audio.cpp
+        run: |
+          nvcc --version
+          scripts/build_linux.sh \
+            --backend cuda \
+            --model-set custom \
+            --models vieneu_v3_turbo,crisperwhisper,omnivoice \
+            --target audiocpp_cli \
+            --target audiocpp_server \
+            --native-cpu OFF \
+            --deployment-build
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -e '.[mp3,desktop-vieneu]'
+          python -m pip install -r requirements-build.txt
 
       - name: Build CUDA sidecar
         run: |
+          audiocpp_cli="$(find audio.cpp/build -type f -name audiocpp_cli -print -quit)"
+          audiocpp_server="$(find audio.cpp/build -type f -name audiocpp_server -print -quit)"
+          test -n "$audiocpp_cli" && test -n "$audiocpp_server"
+          "$audiocpp_cli" --version | tee /dev/stderr | grep -E '^backends:.*cuda'
           python scripts/build_sidecar.py \
             --ffmpeg "$(command -v ffmpeg)" \
+            --audiocpp "$audiocpp_cli" \
+            --audiocpp-server "$audiocpp_server" \
             --target x86_64-unknown-linux-gnu \
             --sidecar-name tts-sidecar-cuda \
             --output-dir build/cuda-runtime
+
+      - name: Bundle the CUDA libraries audio.cpp needs
+        run: |
+          # Copy the CUDA runtime and cuBLAS beside the binaries and point the
+          # binaries at them; libcuda.so.1 comes from the user's NVIDIA driver.
+          dest=build/cuda-runtime/tts-sidecar-cuda
+          python scripts/bundle_cuda_libraries.py "$dest" /usr/local/cuda-12.8
 
       - name: Split and validate the CUDA sidecar
         run: |
