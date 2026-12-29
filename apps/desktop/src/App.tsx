@@ -1671,8 +1671,10 @@ function App() {
               tokenizerId={engineStatus?.tokenizer ?? "Audio tokenizer"}
               asrModelId={engineStatus?.asr_model ?? "Whisper ASR"}
               modelStatusError={modelStatusError}
-              setupError={modelPreparationErrors[provider] ?? setupError}
+              setupError={setupError}
               progressEvent={modelProgress[provider]}
+              progressEvents={modelProgress}
+              providerErrors={modelPreparationErrors}
               nvidiaRuntime={engineStatus?.nvidia_runtime}
               runtimeProgress={runtimeProgress}
               runtimeError={runtimeError}
