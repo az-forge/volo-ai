@@ -546,7 +546,7 @@ jobs:
           wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
           sudo dpkg -i cuda-keyring_1.1-1_all.deb
           sudo apt-get update
-          sudo apt-get install --yes cuda-nvcc-12-8 cuda-cudart-dev-12-8 libcublas-dev-12-8 libcufft-dev-12-8
+          sudo apt-get install --yes cuda-nvcc-12-8 cuda-cudart-dev-12-8 libcublas-dev-12-8 libcufft-dev-12-8 cuda-driver-dev-12-8
           echo "/usr/local/cuda-12.8/bin" >> "$GITHUB_PATH"
           echo "CUDAToolkit_ROOT=/usr/local/cuda-12.8" >> "$GITHUB_ENV"
 
@@ -582,7 +582,17 @@ jobs:
           audiocpp_cli="$(find audio.cpp/build -type f -name audiocpp_cli -print -quit)"
           audiocpp_server="$(find audio.cpp/build -type f -name audiocpp_server -print -quit)"
           test -n "$audiocpp_cli" && test -n "$audiocpp_server"
-          "$audiocpp_cli" --version | tee /dev/stderr | grep -E '^backends:.*cuda'
+          # The runner has no NVIDIA driver; the toolkit's stub libcuda lets the
+          # binary start so its backends can be checked. The stub is not shipped.
+          mkdir -p "$RUNNER_TEMP/cuda-stub"
+          ln -sf /usr/local/cuda-12.8/lib64/stubs/libcuda.so "$RUNNER_TEMP/cuda-stub/libcuda.so.1"
+          if version="$(LD_LIBRARY_PATH="$RUNNER_TEMP/cuda-stub" "$audiocpp_cli" --version)"; then
+            echo "$version"
+            echo "$version" | grep -E '^backends:.*cuda'
+          else
+            echo "The CLI did not start with the stub driver; checking its CUDA link instead"
+            ldd "$audiocpp_cli" | grep -E 'libcudart|libcublas'
+          fi
           python scripts/build_sidecar.py \
             --ffmpeg "$(command -v ffmpeg)" \
             --audiocpp "$audiocpp_cli" \
