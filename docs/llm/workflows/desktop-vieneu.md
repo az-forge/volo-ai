@@ -387,15 +387,10 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
    ready. The synthesis workspace is available when the selected provider
    reports model, runtime, and preprocessing readiness; Transcribe is available
    when OmniVoice is ready. Status also reports each
-   provider's compute backend — OmniVoice's detected device and the backend
-   VieNeu selects for its current CLI (`metal` on a Metal-capable macOS CLI,
+   provider's compute backend — the GPU backend the bundled audio.cpp CLI
+   advertises in `--version` (`metal` on macOS, `cuda` in the NVIDIA add-on,
    `cpu` otherwise and after a successful CPU fallback) — plus best-effort
-   engine peak RSS and GPU memory once a model is loaded, without triggering
-   a model load. On Windows the packaged
-   sidecar installs PyPI's CPU-only torch, whose `torch/version.py` stamp
-   records no CUDA build, so `status` reports `cpu` from that stamp without
-   importing torch; other platforms and uncertain builds fall back to exact
-   `_detect_device()` detection. MCP provider behavior
+   engine peak RSS, without triggering a model load. MCP provider behavior
    is documented in the [MCP voice library](mcp-voice-library.md).
 2. The setup screen lists the needed provider first and marks the other as
    optional. Each provider has its own download action, size, progress, and
@@ -586,10 +581,8 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
   inside the isolated data dir, and complete PCM WAV validation.
 - `tests/test_cli.py` covers terminal command behavior and VieNeu preset
   profile labels.
-- `tests/test_engine.py` covers the OmniVoice device hint behind `status`: a
-  Windows torch package whose `version.py` stamp records no CUDA build
-  reports `cpu` without importing torch, while CUDA-stamped, uncertain, and
-  non-Windows installs defer to `_detect_device()`.
+- `tests/test_engine.py` covers the OmniVoice device hint behind `status`,
+  which reports the audio.cpp build's backend, or `cpu` without a CLI.
 
 ## Related
 

@@ -13,7 +13,9 @@ from unittest.mock import patch
 from scripts import smoke_sidecar
 
 # Passes both --help and --list-loaders checks of the bundled CLI.
-CLI_OK_STDOUT = "ok\ncrisperwhisper: asr (offline|streaming)\n"
+CLI_OK_STDOUT = (
+    "ok\ncrisperwhisper: asr (offline|streaming)\nomnivoice: tts (offline|streaming)\n"
+)
 
 
 class _FakeStdin:
@@ -266,6 +268,27 @@ class SmokeSidecarTests(_SmokeCase):
         self.assertEqual(result, 1)
         popen.assert_not_called()
         self.assertIn("crisperwhisper", errors.getvalue())
+
+    def test_main_fails_when_cli_has_no_omnivoice_loader(self):
+        sidecar_dir = self._staged(["audiocpp-cli-x86_64-unknown-linux-gnu"])
+        no_omnivoice = subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout="registered_loaders=1\ncrisperwhisper: asr (offline|streaming)\n",
+            stderr="",
+        )
+        with (
+            patch.object(sys, "argv", ["smoke_sidecar.py", str(sidecar_dir)]),
+            patch.object(smoke_sidecar.subprocess, "run", return_value=no_omnivoice),
+            patch.object(smoke_sidecar.subprocess, "Popen") as popen,
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+        ):
+            result = smoke_sidecar.main()
+
+        self.assertEqual(result, 1)
+        popen.assert_not_called()
+        self.assertIn("omnivoice", errors.getvalue())
 
     def test_main_fails_when_import_check_fails(self):
         audiocpp_name = "audiocpp-cli-x86_64-unknown-linux-gnu"

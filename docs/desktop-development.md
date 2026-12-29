@@ -87,7 +87,8 @@ before packaging when it does not.
 
 Check out audio.cpp at `v0.9.9`, apply the patches in `patches/audiocpp/`
 (`git -C audio.cpp apply ../patches/audiocpp/*.patch`; they add Whisper
-language detection), and build its CLI on the matching host as a deployment
+language detection, saved OmniVoice voice tokens, and OmniVoice pad and fade
+options), and build its CLI on the matching host as a deployment
 build, which compiles the model specs into the binary so it runs outside the
 checkout (without it the bundled CLI cannot load Whisper). The
 macOS build keeps the CPU backend and adds Metal with the shader library
@@ -104,7 +105,7 @@ cmake -S . -B build/macos-metal-release \
   -DENGINE_ENABLE_OPENMP=OFF \
   -DGGML_OPENMP=OFF \
   -DAUDIOCPP_MODEL_SET=custom \
-  -DAUDIOCPP_MODELS=vieneu_v3_turbo,crisperwhisper \
+  -DAUDIOCPP_MODELS=vieneu_v3_turbo,crisperwhisper,omnivoice \
   -DAUDIOCPP_DEPLOYMENT_BUILD=ON
 cmake --build build/macos-metal-release \
   --parallel "$(sysctl -n hw.logicalcpu)" \
@@ -114,11 +115,11 @@ cmake --build build/macos-metal-release \
 Linux and Windows use these commands from the audio.cpp checkout:
 
 ```sh
-scripts/build_linux.sh --backend cpu --model-set custom --models vieneu_v3_turbo,crisperwhisper --deployment-build --target audiocpp_cli
+scripts/build_linux.sh --backend cpu --model-set custom --models vieneu_v3_turbo,crisperwhisper,omnivoice --deployment-build --target audiocpp_cli
 ```
 
 ```powershell
-scripts\build_windows.ps1 -Preset windows-cpu-release -ModelSet custom -Models "vieneu_v3_turbo,crisperwhisper" -DeploymentBuild -Target audiocpp_cli
+scripts\build_windows.ps1 -Preset windows-cpu-release -ModelSet custom -Models "vieneu_v3_turbo,crisperwhisper,omnivoice" -DeploymentBuild -Target audiocpp_cli
 ```
 
 For local development, set `TTS_MCP_AUDIOCPP_PATH` to the resulting CLI path.
@@ -164,17 +165,19 @@ the release workflow.
 CI builds on native GitHub-hosted runners for Apple Silicon macOS
 (`aarch64-apple-darwin`), Windows x64 (`x86_64-pc-windows-msvc`), and Linux
 x64 (`x86_64-unknown-linux-gnu`). Intel macOS is not an official desktop
-release target because the OmniVoice/PyTorch runtime dependencies cannot be
-installed by the Intel build job. Each published bundle is named
+release target. Each published bundle is named
 `volo-ai_<tag>_<os>_<arch>.<bundle-extension>`. The workflow stages all three
 target artifact sets on a draft release and publishes it only after every build
 and upload succeeds. Each release also publishes `latest.json` (version plus
 per-target URL and SHA-256), `install.sh`, `install.ps1`, and a macOS
 `.app.tar.gz`; the curl installers read `latest.json` and install into
 user-level directories without Gatekeeper prompts. The published description
-comes from `release.md` in the tagged commit. Linux installers use CPU-only
-PyTorch. A separate Linux x64 job builds the optional CUDA sidecar in
-PyInstaller onedir mode, creates a PAX tar archive, and splits it into
+comes from `release.md` in the tagged commit. The sidecar has no PyTorch:
+OmniVoice, Whisper and VieNeu all run in the bundled audio.cpp, on the CPU in
+Linux and Windows installers and with Metal on macOS. A separate Linux x64
+job installs the CUDA toolkit, builds audio.cpp with CUDA, bundles its CUDA
+runtime and cuBLAS libraries (`scripts/bundle_cuda_libraries.py`), and builds
+the optional CUDA sidecar in PyInstaller onedir mode, creates a PAX tar archive, and splits it into
 checksummed release assets with a version-matched manifest. The app downloads
 and extracts that archive into app data only after the user installs NVIDIA
 support from Settings. The website lists only installer assets. A failed run
@@ -276,8 +279,7 @@ on Windows, `.AppImage`/`.deb`/`.rpm` on Linux).
    verify required tools, the Rust host triple, and a real FFmpeg.
 2. Create `.venv` if absent — an existing `.venv` is reused and never deleted
    or recreated — and install the same Python dependencies as the release
-   workflow: `.[mp3,desktop-vieneu]` plus `requirements-build.txt`, with
-   CPU-only `torch`/`torchaudio` on Linux.
+   workflow: `.[mp3,desktop-vieneu]` plus `requirements-build.txt`.
 3. Clone `audio.cpp` `v0.9.9` into the git-ignored `build/audio.cpp` if absent
    and apply `patches/audiocpp/*.patch`; an existing checkout must be exactly
    `v0.9.9`, either clean (the patches are then applied) or changed only by

@@ -27,17 +27,10 @@ class IdleUnloadSettingTests(unittest.TestCase):
                 set_idle_unload_seconds(value)
         self.assertIsNone(engine_module._idle_unload_override)
 
-    def test_apply_starts_releasing_loaded_models(self):
+    def test_apply_sets_the_limit_servers_read(self):
         engine = Engine()
-        with (
-            patch.object(engine, "_model", object()),
-            patch.object(type(engine), "_start_idle_reaper") as start,
-        ):
-            self.assertEqual(engine.apply_idle_unload_seconds(60), 60.0)
-            start.assert_called_once()
-            start.reset_mock()
-            engine.apply_idle_unload_seconds(0)
-            start.assert_not_called()
+        self.assertEqual(engine.apply_idle_unload_seconds(60), 60.0)
+        self.assertEqual(_idle_unload_seconds(), 60.0)
 
     def test_sidecar_operation_sets_and_validates(self):
         engine = MagicMock()

@@ -1,4 +1,4 @@
-"""Render many paragraphs in one process so the model and voice load once.
+"""Render many paragraphs in one process so the audio.cpp server stays warm.
 
 Examples:
   python scripts/render_batch.py --texts paras.txt --outdir out --voice narrator
@@ -9,20 +9,12 @@ Examples:
 from __future__ import annotations
 
 import argparse
-import gc
 import sys
 import time
 from pathlib import Path
 
 from tts_mcp.convert import save_audio
 from tts_mcp.engine import get_engine
-
-
-def _clear_mps_cache() -> None:
-    import torch
-
-    if torch.backends.mps.is_available():
-        torch.mps.empty_cache()
 
 
 def render(
@@ -34,7 +26,6 @@ def render(
     language: str = "vi",
     speed: float = 0.75,
     steps: int = 16,
-    empty_cache_every: int = 10,
     ext: str = "mp3",
 ) -> list[Path]:
     outdir = Path(outdir)
@@ -54,10 +45,6 @@ def render(
         written.append(path)
         elapsed = time.perf_counter() - started
         print(f"[{i + 1}/{len(lines)}] {path.name} {elapsed:.1f}s", flush=True)
-        # ponytail: cache-clear interval is a guess, tune by watching MPS memory
-        if empty_cache_every and (i + 1) % empty_cache_every == 0:
-            gc.collect()
-            _clear_mps_cache()
     return written
 
 
@@ -72,7 +59,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--speed", type=float, default=0.75)
     # 16 chosen after listening to a 16/24/32 comparison on voice Tony-Hoang.
     parser.add_argument("--steps", type=int, default=16)
-    parser.add_argument("--empty-cache-every", type=int, default=10)
     parser.add_argument("--ext", default="mp3")
     return parser
 
@@ -105,7 +91,6 @@ def main(argv: list[str] | None = None) -> int:
         language=args.language,
         speed=args.speed,
         steps=args.steps,
-        empty_cache_every=args.empty_cache_every,
         ext=args.ext,
     )
     print(f"render total: {time.perf_counter() - total_started:.1f}s", flush=True)

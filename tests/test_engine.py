@@ -1,4 +1,3 @@
-import importlib.util
 import json
 import sqlite3
 import sys
@@ -9,52 +8,59 @@ import unittest
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import ModuleType
 from unittest.mock import Mock, patch
 
 import numpy as np
 
 from tts_mcp import desktop_diagnostics
 from tts_mcp.engine import (
-    ASR_DIR,
     DownloadCancelled,
     Engine,
+    SavedVoicePrompt,
     _detect_device_hint,
-    _get_asr_dtype,
     _idle_unload_seconds,
     validate_language,
 )
+from tts_mcp.omnivoice_prompt import SavedPrompt, read_prompt
 
 
-def _fake_torch() -> ModuleType:
-    """Just enough of torch for the Whisper loader and inference_mode."""
-    import contextlib
+class FakeRunner:
+    """Stands in for AudioCppOmniVoice: records renders, encodes voices."""
 
-    torch = ModuleType("torch")
-    torch.float16 = "float16"
-    torch.float32 = "float32"
-    torch.inference_mode = contextlib.nullcontext
-    return torch
-
-
-class FakeModel:
     def __init__(self):
         self.kwargs = None
+        self.encoded = []
+        self.idle_released = False
 
-    def generate(self, **kwargs):
-        self.kwargs = kwargs
-        return [np.zeros(8, dtype=np.float32)]
+    def binaries(self):
+        return (Path("cli"), Path("server"))
 
-    @staticmethod
-    def create_voice_clone_prompt(ref_audio, ref_text=None):
-        class FakePrompt:
-            def save(self, path):
-                Path(path).write_bytes(b"prompt")
+    def model_ready(self):
+        return True
 
-        return FakePrompt()
+    def synthesize(self, text, **kwargs):
+        self.kwargs = {"text": text, **kwargs}
+        return np.zeros(8, dtype=np.float32)
+
+    def encode_reference(self, ref_wav, ref_text, preprocess=True):
+        self.encoded.append((Path(ref_wav).name, ref_text))
+        return SavedPrompt(np.ones((8, 2), dtype=np.int32), ref_text, 0.05)
+
+    def release_if_idle(self):
+        return self.idle_released
 
 
 class EngineTests(unittest.TestCase):
+    def setUp(self):
+        self.runner = FakeRunner()
+        for name, value in (
+            ("_omnivoice_cpp", self.runner),
+            ("_transcribe_reference", Mock(return_value="auto transcript")),
+        ):
+            patcher = patch.object(Engine(), name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     @staticmethod
     def write_wav(path: Path) -> None:
         with wave.open(str(path), "wb") as audio:
@@ -166,19 +172,12 @@ class EngineTests(unittest.TestCase):
         return connection
 
     def test_generate_forwards_language(self):
-        model = FakeModel()
-        engine = Engine()
-        engine._model = model
-
-        audio = engine.generate("Xin chao", language="vi")
+        audio = Engine().generate("Xin chao", language="vi")
 
         self.assertEqual(audio.shape, (8,))
-        self.assertEqual(model.kwargs["language"], "vi")
+        self.assertEqual(self.runner.kwargs["options"]["language"], "vi")
 
-    def test_generate_forwards_duration_and_omnivoice_config(self):
-        model = FakeModel()
-        engine = Engine()
-        engine._model = model
+    def test_generate_maps_duration_and_omnivoice_config_to_audio_cpp(self):
         generation_config = {
             "guidance_scale": 2.5,
             "t_shift": 0.2,
@@ -195,9 +194,9 @@ class EngineTests(unittest.TestCase):
             "text": "must not replace the request",
         }
 
-        engine.generate(
+        Engine().generate(
             "hello",
-            language="en",
+            language="vi",
             instruct="female, warm",
             speed=1.2,
             num_step=48,
@@ -206,18 +205,69 @@ class EngineTests(unittest.TestCase):
             generation_config=generation_config,
         )
 
-        self.assertEqual(model.kwargs["text"], "hello")
-        self.assertEqual(model.kwargs["duration"], 8.0)
-        self.assertTrue(model.kwargs["normalize_text"])
-        self.assertEqual(model.kwargs["instruct"], "female, warm")
-        for key, value in generation_config.items():
-            if key != "text":
-                self.assertEqual(model.kwargs[key], value)
+        self.assertEqual(self.runner.kwargs["text"], "hello")
+        self.assertEqual(self.runner.kwargs["instruct"], "female, warm")
+        self.assertEqual(
+            self.runner.kwargs["options"],
+            {
+                "speed": "1.2",
+                "num_inference_steps": "48",
+                "language": "vi",
+                "duration_sec": "8.0",
+                "guidance_scale": "2.5",
+                "shift": "0.2",
+                "position_temperature": "4.0",
+                "class_temperature": "0.3",
+                "layer_penalty_factor": "4.5",
+                "denoise": "false",
+                "preprocess_prompt": "false",
+                "postprocess_output": "false",
+                "audio_chunk_duration_sec": "12.0",
+                "audio_chunk_threshold_sec": "24.0",
+                "pad_duration_sec": "0.05",
+                "fade_duration_sec": "0.05",
+            },
+        )
+
+    def test_generate_normalizes_text_before_audio_cpp(self):
+        with patch(
+            "tts_mcp.omnivoice_text.normalize_text", return_value="two cats"
+        ) as normalize:
+            Engine().generate("2 cats", language="en", normalize_text=True)
+        normalize.assert_called_once_with("2 cats", "en")
+        self.assertEqual(self.runner.kwargs["text"], "two cats")
+
+    def test_generate_sends_a_saved_voice_by_path(self):
+        prompt = SavedVoicePrompt(Path("voices/demo/prompt.pt"))
+        Engine().generate("hi", voice_clone_prompt=prompt, instruct="ignored", ref_audio="x.wav")
+        self.assertEqual(self.runner.kwargs["prompt_path"], Path("voices/demo/prompt.pt"))
+        self.assertIsNone(self.runner.kwargs["ref_wav"])
+        self.assertIsNone(self.runner.kwargs["instruct"])
+
+    def test_generate_transcribes_and_trims_a_reference_without_text(self):
+        engine = Engine()
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "ref.flac"
+            import soundfile as sf
+
+            sf.write(str(source), np.full(16000 * 25, 0.2, dtype=np.float32), 16000)
+            with patch.object(
+                engine, "_transcribe_reference", return_value="xin chào"
+            ) as transcribe:
+                engine.generate("hi", ref_audio=str(source))
+                samples, rate = transcribe.call_args.args
+                # A 25 s reference with no pause is cut to 15 s before transcription.
+                self.assertEqual((len(samples), rate), (16000 * 15, 16000))
+                self.assertEqual(self.runner.kwargs["ref_text"], "xin chào.")
+                self.assertEqual(self.runner.kwargs["ref_wav"].suffix, ".wav")
+                self.assertIsNone(self.runner.kwargs["instruct"])
+                transcribe.reset_mock()
+                engine.generate("hi", ref_audio=str(source), ref_text="đã có")
+                transcribe.assert_not_called()
+                self.assertEqual(self.runner.kwargs["ref_text"], "đã có.")
 
     def test_generate_cancels_while_waiting_for_inference_lock(self):
-        model = FakeModel()
         engine = Engine()
-        engine._model = model
         engine._inference_lock.acquire()
         cancel = threading.Event()
         errors = []
@@ -239,47 +289,16 @@ class EngineTests(unittest.TestCase):
             thread.join(timeout=3)
 
         self.assertEqual(errors, ["Synthesis cancelled"])
-        self.assertIsNone(model.kwargs)
+        self.assertIsNone(self.runner.kwargs)
 
-    def test_download_progress_throttled_but_cancellation_checked_every_update(self):
-        from tts_mcp.engine import _download_asset
-
-        events = []
-        cancel_checks = []
-        ticks = iter(i * 0.01 for i in range(200))
-
-        def fake_download(*, tqdm_class, **_kwargs):
-            bar = tqdm_class(total=50)
-            for _ in range(50):
-                bar.update(1)
-
-        with tempfile.TemporaryDirectory() as tmp:
-            with (
-                patch("huggingface_hub.snapshot_download", side_effect=fake_download),
-                patch("tts_mcp.engine.time.monotonic", side_effect=lambda: next(ticks)),
-            ):
-                _download_asset(
-                    "repo",
-                    Path(tmp) / "dest",
-                    on_progress=events.append,
-                    should_cancel=lambda: cancel_checks.append(1) or False,
-                )
-
-        self.assertEqual(len(cancel_checks), 50)
-        self.assertEqual(events[0]["progress"], 0.0)
-        self.assertLessEqual(len(events), 7)
-        self.assertGreaterEqual(len(events), 3)
-        self.assertEqual(events[-1]["progress"], 1.0)
-
-    def test_generate_releases_inference_lock_on_model_error(self):
-        class FailingModel(FakeModel):
-            def generate(self, **kwargs):
-                self.kwargs = kwargs
-                raise RuntimeError("boom")
+    def test_generate_releases_inference_lock_on_render_error(self):
+        from tts_mcp.audiocpp_omnivoice import AudioCppOmniVoiceError
 
         engine = Engine()
-        engine._model = FailingModel()
-        with self.assertRaises(RuntimeError):
+        with (
+            patch.object(self.runner, "synthesize", side_effect=AudioCppOmniVoiceError("boom")),
+            self.assertRaises(AudioCppOmniVoiceError),
+        ):
             engine.generate("hello")
         self.assertTrue(engine._inference_lock.acquire(timeout=0.1))
         engine._inference_lock.release()
@@ -295,150 +314,64 @@ class EngineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Engine.validate_voice_name("../alice")
 
-    def test_model_status_requires_ready_marker_and_assets(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            model_dir = root / "omnivoice"
-            tokenizer_dir = model_dir / "audio_tokenizer"
-            asr_dir = root / "whisper"
-            model_dir.mkdir()
-            tokenizer_dir.mkdir()
-            asr_dir.mkdir()
-            (model_dir / "config.json").write_text("{}")
-            (asr_dir / "config.json").write_text("{}")
-            marker = root / "ready.json"
-            marker.write_text(json.dumps({"model": "k2-fsa/OmniVoice"}))
+    def test_model_status_requires_both_gguf_models(self):
+        engine = Engine()
+        whisper = Mock(model_ready=Mock(return_value=True))
+        with patch.object(engine, "_whisper_cpp", whisper):
+            self.assertTrue(engine.model_status()["ready"])
+            whisper.model_ready.return_value = False
+            self.assertFalse(engine.model_status()["ready"])
+            whisper.model_ready.return_value = True
+            with patch.object(self.runner, "model_ready", return_value=False):
+                self.assertFalse(engine.model_status()["ready"])
 
+    def test_ensure_model_downloads_both_models_when_missing(self):
+        engine = Engine()
+        whisper = Mock(model_ready=Mock(return_value=False))
+        self.runner.ensure_model = Mock()
+        events = []
+        with patch.object(engine, "_whisper_cpp", whisper):
+            engine.ensure_model(on_progress=events.append)
+        self.runner.ensure_model.assert_called_once()
+        whisper.ensure_model.assert_called_once()
+        self.assertEqual(events[-1]["phase"], "verify")
+
+    def test_detect_device_hint_reports_the_audio_cpp_backend(self):
+        with patch("tts_mcp.engine._audio_cpp_cli", return_value=None):
+            self.assertEqual(_detect_device_hint(), "cpu")
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = Path(tmp) / "audiocpp-cli"
+            cli.write_text("")
             with (
-                patch("tts_mcp.engine.MODEL_DIR", model_dir),
-                patch("tts_mcp.engine.TOKENIZER_DIR", tokenizer_dir),
-                patch("tts_mcp.engine.ASR_DIR", asr_dir),
-                patch("tts_mcp.engine.READY_MARKER", marker),
+                patch("tts_mcp.engine._audio_cpp_cli", return_value=cli),
+                patch(
+                    "tts_mcp.desktop_vieneu.VieNeuProvider._detect_backend", return_value="cuda"
+                ),
             ):
-                status = Engine().model_status()
-
-        self.assertTrue(status["ready"])
-
-    @staticmethod
-    def _without_torch_module():
-        modules = {
-            name: module
-            for name, module in sys.modules.items()
-            if name != "torch" and not name.startswith("torch.")
-        }
-        return patch.object(sys, "modules", modules)
-
-    @staticmethod
-    def _fake_torch_spec(directory: str, version_source: str | None = None):
-        package = Path(directory) / "torch"
-        package.mkdir()
-        init = package / "__init__.py"
-        init.write_text("")
-        if version_source is not None:
-            (package / "version.py").write_text(version_source)
-        return importlib.util.spec_from_file_location("torch", init)
-
-    def test_detect_device_hint_uses_torch_when_loaded(self):
-        with (
-            patch.dict(sys.modules, {"torch": ModuleType("torch")}),
-            patch("tts_mcp.engine._detect_device", return_value="mps") as detect,
-        ):
-            self.assertEqual(_detect_device_hint(), "mps")
-        detect.assert_called_once_with()
-
-    def test_detect_device_hint_windows_cpu_torch_skips_detection(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            spec = self._fake_torch_spec(tmp, "cuda: Optional[str] = None\n")
-            with (
-                self._without_torch_module(),
-                patch.object(sys, "platform", "win32"),
-                patch("importlib.util.find_spec", return_value=spec),
-                patch("tts_mcp.engine._detect_device") as detect,
-            ):
-                self.assertEqual(_detect_device_hint(), "cpu")
-            detect.assert_not_called()
-
-    def test_detect_device_hint_windows_cuda_torch_defers(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            spec = self._fake_torch_spec(tmp, "cuda: Optional[str] = '12.8'\n")
-            with (
-                self._without_torch_module(),
-                patch.object(sys, "platform", "win32"),
-                patch("importlib.util.find_spec", return_value=spec),
-                patch("tts_mcp.engine._detect_device", return_value="cuda:0") as detect,
-            ):
-                self.assertEqual(_detect_device_hint(), "cuda:0")
-            detect.assert_called_once_with()
-
-    def test_detect_device_hint_windows_uncertain_torch_defers(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            for label, spec in (
-                ("missing package", None),
-                ("missing version stamp", self._fake_torch_spec(tmp)),
-            ):
-                with self.subTest(case=label):
-                    with (
-                        self._without_torch_module(),
-                        patch.object(sys, "platform", "win32"),
-                        patch("importlib.util.find_spec", return_value=spec),
-                        patch("tts_mcp.engine._detect_device", return_value="cuda:0") as detect,
-                    ):
-                        self.assertEqual(_detect_device_hint(), "cuda:0")
-                    detect.assert_called_once_with()
-
-    def test_detect_device_hint_non_windows_defers(self):
-        for platform in ("darwin", "linux"):
-            with self.subTest(platform=platform):
-                with (
-                    self._without_torch_module(),
-                    patch.object(sys, "platform", platform),
-                    patch("importlib.util.find_spec") as find_spec,
-                    patch("tts_mcp.engine._detect_device", return_value="mps") as detect,
-                ):
-                    self.assertEqual(_detect_device_hint(), "mps")
-                detect.assert_called_once_with()
-                find_spec.assert_not_called()
+                self.assertEqual(_detect_device_hint(), "cuda")
 
     def test_model_status_reports_device_hint(self):
-        with patch("tts_mcp.engine._detect_device_hint", return_value="cuda:0"):
+        with patch("tts_mcp.engine._detect_device_hint", return_value="metal"):
             status = Engine().model_status()
-        self.assertEqual(status["device"], "cuda:0")
+        self.assertEqual(status["device"], "metal")
 
-    def test_load_model_tolerates_broken_stderr(self):
+    def test_log_stderr_tolerates_broken_stderr(self):
+        from tts_mcp.engine import _log_stderr
+
         class BrokenStderr:
             def write(self, *_args, **_kwargs):
                 raise OSError(9, "Bad file descriptor")
 
-        fake_omnivoice = ModuleType("omnivoice")
-        loaded = FakeModel()
-        fake_omnivoice.OmniVoice = Mock(from_pretrained=Mock(return_value=loaded))
-        engine = Engine()
-        engine._model = None
-
         with tempfile.TemporaryDirectory() as tmp:
             with (
-                patch.dict(sys.modules, {"omnivoice": fake_omnivoice}),
-                patch.object(engine, "ensure_model", return_value={"ready": True}),
-                patch("tts_mcp.engine._detect_device", return_value="cpu"),
-                patch("tts_mcp.engine._get_dtype", return_value=None),
                 patch("tts_mcp.engine.DATA_DIR", Path(tmp)),
                 patch.object(sys, "stderr", BrokenStderr()),
             ):
-                engine._load_model()
-
-            self.assertIs(engine._model, loaded)
-            # Whisper is no longer loaded with OmniVoice; only its local path is passed.
-            _args, kwargs = fake_omnivoice.OmniVoice.from_pretrained.call_args
-            self.assertNotIn("load_asr", kwargs)
-            self.assertEqual(kwargs["asr_model_name"], str(ASR_DIR))
+                _log_stderr("[tts-mcp] hello")
             events = desktop_diagnostics.events(Path(tmp))
-            self.assertEqual(len(events), 2)
-            for event in events:
-                self.assertEqual(event["category"], "stderr_write_failed")
-                self.assertEqual(event["error_type"], "OSError")
-                self.assertIn("errno=9", event["message"])
-                self.assertIn("strerror=Bad file descriptor", event["message"])
-        engine._model = None
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0]["category"], "stderr_write_failed")
+            self.assertIn("errno=9", events[0]["message"])
 
     def test_storage_creates_production_schema(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1080,7 +1013,6 @@ class EngineTests(unittest.TestCase):
 
     def test_save_voice_copies_reference_and_persists_metadata(self):
         engine = Engine()
-        engine._model = FakeModel()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "source.wav"
@@ -1095,6 +1027,12 @@ class EngineTests(unittest.TestCase):
                 self.assertTrue(saved_path.is_file())
                 self.assertTrue((root / "voices" / "demo" / "reference.wav").is_file())
                 self.assertNotEqual(Path(voices[0]["ref_audio"]), source)
+                # audio.cpp encoded the reference; prompt.pt keeps OmniVoice's format.
+                self.assertEqual(self.runner.encoded, [("reference.wav", "xin chao.")])
+                prompt = read_prompt(saved_path)
+                self.assertEqual(prompt.ref_text, "xin chao.")
+                self.assertEqual(prompt.tokens.shape, (8, 2))
+                self.assertEqual(voices[0]["ref_text"], "xin chao")
                 self.assertTrue(Engine.delete_voice("demo"))
                 self.assertFalse((root / "voices" / "demo").exists())
                 self.assertTrue(source.exists())
@@ -1155,7 +1093,6 @@ class EngineTests(unittest.TestCase):
 
     def test_save_vieneu_preset_rejects_invalid_id_and_duplicate_name(self):
         engine = Engine()
-        engine._model = FakeModel()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "source.wav"
@@ -1181,7 +1118,6 @@ class EngineTests(unittest.TestCase):
 
     def test_clone_and_design_saves_cannot_replace_vieneu_preset(self):
         engine = Engine()
-        engine._model = FakeModel()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "source.wav"
@@ -1230,7 +1166,6 @@ class EngineTests(unittest.TestCase):
 
     def test_default_voice_is_unique_per_language(self):
         engine = Engine()
-        engine._model = FakeModel()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "source.wav"
@@ -1247,8 +1182,6 @@ class EngineTests(unittest.TestCase):
                 self.assertEqual(defaults, {"vi": "vi_one", "en": "en_one"})
 
     def test_legacy_profiles_migrate_to_local_paths(self):
-        engine = Engine()
-        engine._model = FakeModel()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "legacy.wav"
@@ -1275,7 +1208,6 @@ class EngineTests(unittest.TestCase):
 
     def test_seed_import_is_idempotent_and_marks_default(self):
         engine = Engine()
-        engine._model = FakeModel()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             seed_folder = root / "seed-voices" / "omnivoice-demo"
@@ -1329,130 +1261,36 @@ class EngineTests(unittest.TestCase):
                 self.assertEqual(len(result["errors"]), 1)
                 self.assertIn("inside its seed folder", result["errors"][0]["message"])
 
-    def tearDown(self):
+    def test_transcribe_with_timestamps_uses_audio_cpp_whisper(self):
         engine = Engine()
-        engine._model = None
-        engine._asr_pipe = None
-
-    def test_transcribe_with_timestamps_reuses_loaded_asr_pipeline(self):
-        engine = Engine()
-        pipe = Mock(
-            return_value={
-                "text": "hello",
-                "chunks": [{"text": "hello", "timestamp": (0.0, 1.0)}],
-            }
-        )
-        engine._asr_pipe = pipe
-        engine._model = None
-        with (
-            patch.dict(sys.modules, {"torch": _fake_torch()}),
-            patch.object(engine, "_load_model") as load_model,
-        ):
+        whisper = Mock(ready=Mock(return_value=True))
+        whisper.transcribe.return_value = {
+            "text": "hello",
+            "chunks": [{"text": "hello", "timestamp": (0.0, 1.0)}],
+        }
+        with patch.object(engine, "_whisper_cpp", whisper):
             result = engine.transcribe_with_timestamps((np.zeros(1600, dtype=np.float32), 16000))
-        self.assertEqual(result["text"], "hello")
-        # Transcription needs Whisper only; OmniVoice must stay unloaded.
-        load_model.assert_not_called()
-        self.assertIsNone(engine._model)
-        pipe.assert_called_once()
-        inputs, kwargs = pipe.call_args
-        self.assertEqual(kwargs["return_timestamps"], True)
-        # Chunked decoding merged minutes of speech into one cue; long-form must stay sequential.
-        self.assertNotIn("chunk_length_s", kwargs)
-        payload = inputs[0]
-        self.assertEqual(payload["sampling_rate"], 16000)
-        self.assertEqual(payload["array"].shape, (1600,))
+            self.assertEqual(result["text"], "hello")
+            args, kwargs = whisper.transcribe.call_args
+            self.assertEqual(args[1], 16000)
+            self.assertTrue(kwargs["words"])
+            whisper.transcribe.return_value = {"text": "no words", "chunks": []}
+            result = engine.transcribe_with_timestamps((np.zeros(8, dtype=np.float32), 16000))
+            self.assertEqual(result["chunks"], [{"timestamp": (0.0, None), "text": "no words"}])
 
-    def test_transcription_loads_whisper_alone_in_half_precision_on_mps(self):
+    def test_transcribe_with_timestamps_requires_whisper(self):
         engine = Engine()
-        engine._model = None
-        engine._asr_pipe = None
-        pipe = Mock(return_value={"text": "", "chunks": []})
-        fake_transformers = ModuleType("transformers")
-        fake_transformers.pipeline = Mock(return_value=pipe)
         with (
-            patch.dict(
-                sys.modules, {"torch": _fake_torch(), "transformers": fake_transformers}
-            ),
-            patch("tts_mcp.engine._detect_device", return_value="mps"),
-            patch.object(engine, "_load_model") as load_model,
-            patch.object(engine, "_start_idle_reaper"),
+            patch.object(engine, "_whisper_cpp", Mock(ready=Mock(return_value=False))),
+            self.assertRaises(RuntimeError),
         ):
             engine.transcribe_with_timestamps((np.zeros(8, dtype=np.float32), 16000))
-            engine.transcribe_with_timestamps((np.zeros(8, dtype=np.float32), 16000))
-        load_model.assert_not_called()
-        fake_transformers.pipeline.assert_called_once_with(
-            "automatic-speech-recognition", model=str(ASR_DIR), device="mps", dtype="float16"
-        )
-        self.assertEqual(pipe.call_count, 2)
 
-    def test_omnivoice_dtype_is_half_on_cuda_and_mps_and_full_on_cpu(self):
-        from tts_mcp.engine import _get_dtype
-
-        with patch.dict(sys.modules, {"torch": _fake_torch()}):
-            for device, expected in (
-                ("mps", "float16"),
-                ("cuda:0", "float16"),
-                ("cpu", "float32"),
-            ):
-                with patch("tts_mcp.engine._detect_device", return_value=device):
-                    self.assertEqual(_get_dtype(), expected, device)
-
-    def test_asr_dtype_is_half_on_accelerators_and_full_on_cpu(self):
-        with patch.dict(sys.modules, {"torch": _fake_torch()}):
-            self.assertEqual(_get_asr_dtype("mps"), "float16")
-            self.assertEqual(_get_asr_dtype("cuda:0"), "float16")
-            self.assertEqual(_get_asr_dtype("cpu"), "float32")
-
-    def test_generate_attaches_whisper_only_when_reference_text_is_missing(self):
+    def test_release_idle_models_stops_the_idle_server(self):
         engine = Engine()
-        model = FakeModel()
-        model._asr_pipe = None
-        engine._model = model
-        shared = object()
-        with patch.object(engine, "_asr", return_value=shared) as asr:
-            engine.generate(text="hi", ref_audio="ref.wav", ref_text="hello")
-            engine.generate(text="hi")
-            asr.assert_not_called()
-            self.assertIsNone(model._asr_pipe)
-            engine.generate(text="hi", ref_audio="ref.wav")
-        asr.assert_called_once()
-        self.assertIs(model._asr_pipe, shared)
-
-    def test_release_idle_models_drops_only_models_past_the_limit(self):
-        engine = Engine()
-        model = FakeModel()
-        model._asr_pipe = object()
-        engine._model = model
-        engine._asr_pipe = model._asr_pipe
-        engine._model_last_used = 100.0
-        engine._asr_last_used = 50.0
-        self.assertEqual(engine.release_idle_models(idle_seconds=60, now=105.0), [])
-        released = engine.release_idle_models(idle_seconds=60, now=111.0)
-        self.assertEqual(released, ["whisper"])
-        self.assertIsNone(engine._asr_pipe)
-        # OmniVoice must not keep its own reference to the released pipeline.
-        self.assertIsNone(model._asr_pipe)
-        self.assertIs(engine._model, model)
-        self.assertEqual(engine.release_idle_models(idle_seconds=60, now=161.0), ["omnivoice"])
-        self.assertIsNone(engine._model)
-
-    def test_release_idle_models_waits_for_running_calls(self):
-        engine = Engine()
-        engine._model = FakeModel()
-        engine._model_last_used = 0.0
-        with engine._in_use("omnivoice"):
-            self.assertEqual(engine.release_idle_models(idle_seconds=1, now=1000.0), [])
-        # Finishing the call counts as use, so the model is not idle yet.
-        self.assertEqual(engine.release_idle_models(idle_seconds=60), [])
-        self.assertIsNotNone(engine._model)
-        engine._inference_lock.acquire()
-        try:
-            self.assertEqual(
-                engine.release_idle_models(idle_seconds=1, now=time.monotonic() + 100), []
-            )
-        finally:
-            engine._inference_lock.release()
-        self.assertIsNotNone(engine._model)
+        self.assertEqual(engine.release_idle_models(), [])
+        self.runner.idle_released = True
+        self.assertEqual(engine.release_idle_models(), ["omnivoice"])
 
     def test_idle_unload_setting(self):
         cases = {None: 300.0, "": 300.0, "abc": 300.0, "0": 0.0, "-5": 0.0, "45": 45.0}
@@ -1464,62 +1302,6 @@ class EngineTests(unittest.TestCase):
 
                     os.environ.pop("TTS_MCP_IDLE_UNLOAD_SECONDS", None)
                 self.assertEqual(_idle_unload_seconds(), expected, raw)
-        engine = Engine()
-        engine._model = FakeModel()
-        engine._model_last_used = 0.0
-        with patch.dict("os.environ", {"TTS_MCP_IDLE_UNLOAD_SECONDS": "0"}):
-            self.assertEqual(engine.release_idle_models(now=10_000.0), [])
-
-    def test_generation_and_transcription_never_run_concurrently(self):
-        # Concurrent model calls abort the process on MPS (Metal command buffer assertion).
-        import threading
-
-        import torch  # noqa: F401  # first import is slow and would stagger the threads
-
-        engine = Engine()
-        model = Mock()
-        active = []
-        overlap = []
-
-        both_inside = threading.Event()
-
-        def busy(*_args, **_kwargs):
-            active.append(1)
-            overlap.append(len(active))
-            if len(active) == 2:
-                both_inside.set()
-            # Without serialization the other call enters while this one waits here.
-            both_inside.wait(timeout=0.5)
-            active.pop()
-            return [np.zeros(1, dtype=np.float32)]
-
-        # Plain callables: Mock serializes its own calls and would hide the race.
-        model.generate = busy
-        engine._asr_pipe = lambda *a, **k: busy() and {"text": "", "chunks": []}
-        with patch.object(engine, "_model", model):
-            threads = [
-                threading.Thread(target=lambda: engine.generate(text="hello")),
-                threading.Thread(
-                    target=lambda: engine.transcribe_with_timestamps(
-                        (np.zeros(1600, dtype=np.float32), 16000)
-                    )
-                ),
-            ]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join()
-        self.assertEqual(len(overlap), 2)
-        self.assertEqual(max(overlap), 1)
-
-    def test_transcribe_with_timestamps_requires_loaded_pipeline(self):
-        engine = Engine()
-        with (
-            patch.dict(sys.modules, {"torch": _fake_torch()}),
-            patch.object(engine, "_asr", return_value=None),
-        ):
-            with self.assertRaises(RuntimeError):
-                engine.transcribe_with_timestamps((np.zeros(8, dtype=np.float32), 16000))
 
 
 if __name__ == "__main__":

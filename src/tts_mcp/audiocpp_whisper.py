@@ -5,8 +5,8 @@ audio.cpp runs the plain Whisper checkpoint (GGUF Q8_0) through its
 app's audio.cpp build carries a patch that adds ``language=auto``, so the
 spoken language is detected the way openai/whisper does it.
 
-Everything here is optional: when the CLI, its Whisper loader or the GGUF is
-missing, or a run fails, callers fall back to the Python Whisper pipeline.
+It is the app's only Whisper. A GPU backend that fails (Metal on some Macs)
+falls back to the CPU for the rest of the session.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -39,16 +38,6 @@ SENTENCE_END = re.compile(r"[.!?…。！？]$")
 
 class AudioCppWhisperError(RuntimeError):
     """The audio.cpp Whisper run failed; the caller should fall back."""
-
-
-def enabled_by_env() -> bool | None:
-    """Return the TTS_MCP_AUDIOCPP_WHISPER override: True, False or unset."""
-    value = os.environ.get("TTS_MCP_AUDIOCPP_WHISPER", "").strip().lower()
-    if value in {"0", "false", "off", "no"}:
-        return False
-    if value in {"1", "true", "on", "yes"}:
-        return True
-    return None
 
 
 def words_to_chunks(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -126,7 +115,6 @@ class AudioCppWhisper:
         self._download_lock = threading.Lock()
         self._loader_cache: dict[tuple, bool] = {}
         self._backend_cache: dict[tuple, str] = {}
-        self._disabled_key: tuple | None = None
         self._cpu_only_key: tuple | None = None
 
     @property
@@ -165,15 +153,12 @@ class AudioCppWhisper:
 
     def cli(self) -> Path | None:
         """Return the audio.cpp CLI when it can run Whisper, else None."""
-        if enabled_by_env() is False:
-            return None
         cli = self._cli_path()
         if cli is None or not cli.is_file():
             return None
         if os.name != "nt" and not os.access(cli, os.X_OK):
             return None
-        key = self._file_key(cli)
-        if key == self._disabled_key or not self._has_loader(cli):
+        if not self._has_loader(cli):
             return None
         return cli
 
@@ -190,13 +175,6 @@ class AudioCppWhisper:
     def ready(self) -> bool:
         """Return whether a transcription can run now, without a download."""
         return self.model_ready() and self.cli() is not None
-
-    def disable(self, reason: str) -> None:
-        """Stop using audio.cpp for Whisper until the CLI changes."""
-        cli = self._cli_path()
-        if cli is not None:
-            self._disabled_key = self._file_key(cli)
-        print(f"[tts-mcp] audio.cpp Whisper unavailable: {reason}", file=sys.stderr, flush=True)
 
     def ensure_model(
         self,
@@ -359,34 +337,3 @@ class AudioCppWhisper:
                 parsed.append({"word": item.get("word", ""), "start": start, "end": end})
             result["chunks"] = words_to_chunks(restore_punctuation(parsed, text))
         return result
-
-    def pipeline(self, fallback: Callable[[], Any]) -> WhisperPipe:
-        return WhisperPipe(self, fallback)
-
-
-class WhisperPipe:
-    """Callable that stands in for the transformers ASR pipeline.
-
-    OmniVoice calls ``pipe(path)`` or ``pipe({"array", "sampling_rate"})`` and
-    reads ``["text"]``. A failed audio.cpp run falls back to the real pipeline.
-    """
-
-    def __init__(self, whisper: AudioCppWhisper, fallback: Callable[[], Any]):
-        self._whisper = whisper
-        self._fallback = fallback
-
-    def __call__(self, inputs: Any, **kwargs: Any) -> dict[str, Any]:
-        if not kwargs:
-            try:
-                if isinstance(inputs, (str, os.PathLike)):
-                    import soundfile as sf
-
-                    waveform, rate = sf.read(str(inputs), dtype="float32")
-                else:
-                    waveform, rate = inputs["array"], inputs["sampling_rate"]
-                return {"text": self._whisper.transcribe(waveform, rate)["text"]}
-            except AudioCppWhisperError as exc:
-                self._whisper.disable(str(exc))
-            except Exception as exc:  # noqa: BLE001 - unreadable input: let the pipeline try it
-                print(f"[tts-mcp] audio.cpp Whisper skipped: {exc}", file=sys.stderr, flush=True)
-        return self._fallback()(inputs, **kwargs)

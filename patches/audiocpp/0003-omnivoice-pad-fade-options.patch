@@ -1,0 +1,88 @@
+From 8632c0a32edad157ead2cd3e3902016b077279d9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 01:48:42 +0000
+Subject: [PATCH] omnivoice: pad_duration_sec and fade_duration_sec options
+
+---
+ include/engine/models/omnivoice/types.h |  2 ++
+ model_specs/omnivoice.json              | 14 ++++++++++++++
+ src/models/omnivoice/postprocess.cpp    |  6 +++++-
+ src/models/omnivoice/session.cpp        |  7 +++++++
+ 4 files changed, 28 insertions(+), 1 deletion(-)
+
+diff --git a/include/engine/models/omnivoice/types.h b/include/engine/models/omnivoice/types.h
+index 93b94be..abb4a50 100644
+--- a/include/engine/models/omnivoice/types.h
++++ b/include/engine/models/omnivoice/types.h
+@@ -31,6 +31,8 @@ struct OmniVoiceGenerationOptions {
+     bool preprocess_prompt = true;
+     float audio_chunk_duration_seconds = 15.0F;
+     float audio_chunk_threshold_seconds = 30.0F;
++    float pad_duration_seconds = 0.1F;
++    float fade_duration_seconds = 0.1F;
+     std::optional<int64_t> text_chunk_size = std::nullopt;
+     engine::text::TextChunkMode text_chunk_mode = engine::text::TextChunkMode::TagAware;
+ };
+diff --git a/model_specs/omnivoice.json b/model_specs/omnivoice.json
+index 8b61d44..e48cd0e 100644
+--- a/model_specs/omnivoice.json
++++ b/model_specs/omnivoice.json
+@@ -134,6 +134,20 @@
+         "required": false,
+         "default": true
+       },
++      {
++        "name": "pad_duration_sec",
++        "type": "float",
++        "description": "Silence added before and after the output, in seconds; default 0.1.",
++        "required": false,
++        "min": 0
++      },
++      {
++        "name": "fade_duration_sec",
++        "type": "float",
++        "description": "Fade-in and fade-out length of the output, in seconds; default 0.1.",
++        "required": false,
++        "min": 0
++      },
+       {
+         "name": "layer_penalty_factor",
+         "type": "float",
+diff --git a/src/models/omnivoice/postprocess.cpp b/src/models/omnivoice/postprocess.cpp
+index 175e0bc..bf94c50 100644
+--- a/src/models/omnivoice/postprocess.cpp
++++ b/src/models/omnivoice/postprocess.cpp
+@@ -297,7 +297,11 @@ OmniVoiceResult OmniVoicePostprocessor::finalize(
+         }
+     }
+ 
+-    mono = fade_and_pad_audio(mono, audio.sample_rate);
++    mono = fade_and_pad_audio(
++        mono,
++        audio.sample_rate,
++        request.generation.pad_duration_seconds,
++        request.generation.fade_duration_seconds);
+     OmniVoiceResult result;
+     result.audio = make_audio_buffer(std::move(mono), audio.sample_rate);
+     return result;
+diff --git a/src/models/omnivoice/session.cpp b/src/models/omnivoice/session.cpp
+index 3a195bf..c74865c 100644
+--- a/src/models/omnivoice/session.cpp
++++ b/src/models/omnivoice/session.cpp
+@@ -135,6 +135,13 @@ OmniVoiceGenerationOptions generation_options_from_options(const std::unordered_
+     if (const auto value = runtime::find_option(options_map, {"postprocess_output"})) {
+         options.postprocess_output = runtime::parse_bool_option(*value, "postprocess_output");
+     }
++    options.pad_duration_seconds = runtime::parse_float_option(options_map, {"pad_duration_sec"})
++        .value_or(options.pad_duration_seconds);
++    options.fade_duration_seconds = runtime::parse_float_option(options_map, {"fade_duration_sec"})
++        .value_or(options.fade_duration_seconds);
++    if (options.pad_duration_seconds < 0.0F || options.fade_duration_seconds < 0.0F) {
++        throw std::runtime_error("OmniVoice pad_duration_sec and fade_duration_sec must be >= 0");
++    }
+     options.layer_penalty_factor = runtime::parse_float_option(
+         options_map,
+         {"layer_penalty_factor"})
+-- 
+2.43.0
+

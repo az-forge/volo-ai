@@ -341,7 +341,11 @@ class VieNeuProvider:
 
     @staticmethod
     def _detect_backend(binary: Path) -> str:
-        """Return "metal" when the CLI advertises it in --version, else "cpu"."""
+        """Return the GPU backend the CLI advertises in --version, else "cpu".
+
+        A build has at most one GPU backend: Metal on macOS, CUDA in the
+        NVIDIA add-on.
+        """
         try:
             result = subprocess.run(
                 [str(binary), "--version"],
@@ -358,12 +362,15 @@ class VieNeuProvider:
         for line in (result.stdout or "").splitlines():
             if line.strip().startswith("backends:"):
                 backends = {item.strip() for item in line.partition(":")[2].split(",")}
-                return "metal" if "metal" in backends else "cpu"
+                for gpu in ("cuda", "metal"):
+                    if gpu in backends:
+                        return gpu
+                return "cpu"
         return "cpu"
 
     def _cli_backend(self, binary: Path | None) -> str:
         """Return the preferred audio.cpp backend for the current binary."""
-        if sys.platform != "darwin" or binary is None:
+        if binary is None:
             return "cpu"
         key = _file_key(binary)
         if key == self._cpu_fallback_key:
@@ -848,16 +855,13 @@ class VieNeuProvider:
                     serialized = str(value).lower() if isinstance(value, bool) else str(value)
                     config_args.extend(("--request-option", f"{key}={serialized}"))
                 binary_key = _file_key(binary)
-                backends = (
-                    ("metal", "cpu")
-                    if self._cli_backend(binary) == "metal"
-                    else ("cpu",)
-                )
+                preferred = self._cli_backend(binary)
+                backends = (preferred, "cpu") if preferred != "cpu" else ("cpu",)
                 import soundfile as sf
 
                 served = False
                 server = self._warm_server(binary)
-                if server is not None:
+                while server is not None:
                     try:
                         native_output.write_bytes(
                             server.request(
@@ -874,13 +878,28 @@ class VieNeuProvider:
                             str(native_output), dtype="float32", always_2d=True
                         )
                         served = True
+                        break
                     except (AudioCppServerError, OSError, RuntimeError) as exc:
+                        native_output.unlink(missing_ok=True)
+                        failed_key = self._server_key
+                        self.stop_server()
+                        if server.backend != "cpu":
+                            # A GPU backend that crashes (Metal on some Macs)
+                            # still leaves the CPU; stay there for this binary.
+                            print(
+                                f"[tts-mcp] audio.cpp server failed on {server.backend}, "
+                                f"using CPU: {exc}",
+                                file=sys.stderr,
+                            )
+                            self._cpu_fallback_key = binary_key
+                            backends = ("cpu",)
+                            server = self._warm_server(binary)
+                            continue
                         # The CLI below still renders this request; skip the
                         # server until its binary or the model changes.
-                        native_output.unlink(missing_ok=True)
-                        self._server_disabled_key = self._server_key
-                        self.stop_server()
+                        self._server_disabled_key = failed_key
                         print(f"[tts-mcp] audio.cpp server unavailable: {exc}", file=sys.stderr)
+                        break
                 if not served:
                     for index, backend in enumerate(backends):
                         if index:

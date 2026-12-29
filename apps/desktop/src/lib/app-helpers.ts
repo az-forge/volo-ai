@@ -23,7 +23,7 @@ export function fileName(path: string | undefined): string {
 export function backendLabel(backend: string, copy: UiCopy): string {
   const normalized = backend.toLowerCase();
   if (normalized.startsWith("cuda")) return copy.backendCuda;
-  if (normalized === "mps") return copy.backendMps;
+  if (normalized === "mps" || normalized === "metal") return copy.backendMps;
   if (normalized === "cpu") return copy.backendCpu;
   return backend.toUpperCase();
 }
@@ -105,7 +105,7 @@ export function hardwareFit(
   if (
     vendor === "apple" &&
     (hardware.ram_gb ?? 0) >= APPLE_SILICON_MIN_RAM_GB &&
-    backend === "mps"
+    (backend === "mps" || backend === "metal")
   ) {
     return "strong";
   }

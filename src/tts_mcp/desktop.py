@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import faulthandler
 import json
-import importlib.util
 import math
 import os
 import queue
@@ -204,14 +203,31 @@ def _record_dispatch_failure(
 
 
 def _runtime_check() -> int:
+    """Check that the bundled audio.cpp runs on an NVIDIA GPU (the CUDA add-on)."""
     try:
-        import torch
+        import subprocess
 
-        if torch.version.cuda is None:
-            raise RuntimeError("This sidecar was built without CUDA support")
-        torch.cuda.init()
-        torch.empty(1, device="cuda")
-        torch.cuda.synchronize()
+        from tts_mcp.desktop_vieneu import VieNeuProvider, audio_cpp_cli_path
+
+        cli = audio_cpp_cli_path()
+        if cli is None:
+            raise RuntimeError("This sidecar has no audio.cpp CLI")
+        if VieNeuProvider._detect_backend(cli) != "cuda":
+            raise RuntimeError("This sidecar's audio.cpp was built without CUDA")
+        result = subprocess.run(
+            [str(cli), "--list-devices"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        output = result.stdout or ""
+        # Device lines read 'CUDA:0 "NVIDIA ..." [GPU]'.
+        devices = [line for line in output.splitlines() if line.upper().startswith("CUDA:")]
+        if result.returncode != 0 or not devices:
+            detail = (output + (result.stderr or "")).strip()[-400:]
+            raise RuntimeError(f"audio.cpp found no CUDA device: {detail}")
         return 0
     except Exception as exc:
         print(
@@ -222,17 +238,16 @@ def _runtime_check() -> int:
 
 
 def _import_check() -> int:
-    """Import the OmniVoice and Whisper code without loading any model weights.
+    """Import the code renders and transcription need, without loading models.
 
     A frozen sidecar can miss package data that is only read at import time;
-    0.3.0 shipped without kernels' python_depends.json, so every OmniVoice and
-    transcription request failed. The release smoke test runs this so such a
-    bundle fails the build instead.
+    0.3.0 shipped without a data file and every OmniVoice and transcription
+    request failed. The release smoke test runs this so such a bundle fails
+    the build instead.
     """
     try:
-        from omnivoice import OmniVoice  # noqa: F401
-        from transformers.models.whisper import modeling_whisper  # noqa: F401
-        from transformers.pipelines import automatic_speech_recognition  # noqa: F401
+        from tts_mcp import audiocpp_omnivoice, audiocpp_whisper  # noqa: F401
+        from tts_mcp import omnivoice_prompt, omnivoice_text  # noqa: F401
 
         return 0
     except Exception as exc:
@@ -966,7 +981,7 @@ def dispatch_request(
             status = engine.model_status()
             provider = vieneu_provider or VieNeuProvider(DATA_DIR)
             vieneu_status = provider.status()
-            omnivoice_available = importlib.util.find_spec("omnivoice") is not None
+            omnivoice_available = engine.runtime_available()
             return _ok(
                 request_id,
                 {
@@ -995,7 +1010,7 @@ def dispatch_request(
                             "preprocessing_available": True,
                             "unavailable_reason": None
                             if omnivoice_available
-                            else "OmniVoice package is unavailable in this environment",
+                            else "This build's audio.cpp has no OmniVoice support",
                         },
                         "vieneu": vieneu_status,
                     },
