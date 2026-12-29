@@ -1,0 +1,27 @@
+name: repro-download
+on:
+  push:
+    branches: [claude/repro-omnivoice-download]
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download v0.4.0 -p 'volo-ai_v0.4.0_macos_arm64.app.tar.gz' -D rel
+          mkdir app && tar xzf rel/*.tar.gz -C app
+          EXE=$(find app -name tts-sidecar -type f | head -1); echo "$EXE"
+          python3 scripts/repro_prepare.py "$EXE" 1200
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download v0.4.0 -p 'volo-ai_v0.4.0_linux_x64.deb' -D rel
+          dpkg-deb -x rel/*.deb app
+          EXE=$(find app -name tts-sidecar -type f | head -1); echo "$EXE"
+          python3 scripts/repro_prepare.py "$EXE" 1200
