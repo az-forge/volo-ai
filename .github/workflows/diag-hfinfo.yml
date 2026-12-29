@@ -1,0 +1,20 @@
+name: Diag HF info (temporary, do not merge)
+on:
+  push:
+    branches: [diag/45-ram-compare]
+permissions:
+  contents: read
+jobs:
+  info:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          python -m pip install -q huggingface_hub
+          python - <<'PY'
+          from huggingface_hub import HfApi
+          info = HfApi().model_info("audio-cpp/audio.cpp-gguf", files_metadata=True)
+          print("SHA", info.sha)
+          for s in info.siblings:
+              if "OmniVoice" in s.rfilename:
+                  print("FILE", s.rfilename, s.size, s.lfs.sha256 if s.lfs else None)
+          PY

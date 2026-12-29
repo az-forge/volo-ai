@@ -1,7 +1,6 @@
 name: Diag OmniVoice audio.cpp speed (temporary, do not merge)
 on:
-  push:
-    branches: [diag/45-ram-compare]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
