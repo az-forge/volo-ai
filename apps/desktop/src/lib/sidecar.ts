@@ -84,6 +84,9 @@ export type ProgressEvent = {
   preset_id?: string;
   current?: number;
   total?: number;
+  /** Model downloads: bytes fetched so far and in all, across every model file. */
+  downloaded_bytes?: number;
+  total_bytes?: number;
 };
 
 export type SeedVieNeuResult = {

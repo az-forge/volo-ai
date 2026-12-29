@@ -43,6 +43,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   backendLabel,
   buildMcpConfig,
+  formatDownloadProgress,
   formatMegabytes,
   providerIsReady,
   providerUnavailableText,
@@ -79,6 +80,8 @@ function SettingsView({
   modelStatusError,
   setupError,
   progressEvent,
+  progressEvents,
+  providerErrors,
   nvidiaRuntime,
   runtimeProgress,
   runtimeError,
@@ -127,6 +130,8 @@ function SettingsView({
   modelStatusError: string | null;
   setupError: string | null;
   progressEvent: ProgressEvent | null;
+  progressEvents: Record<ProviderId, ProgressEvent | null>;
+  providerErrors: Partial<Record<ProviderId, string>>;
   nvidiaRuntime?: NvidiaRuntimeStatus;
   runtimeProgress: ProgressEvent | null;
   runtimeError: string | null;
@@ -470,6 +475,9 @@ function SettingsView({
                       const isActive = selectedProvider === id;
                       const isReady = providerIsReady(status);
                       const isInstalling = preparingProviders.includes(id);
+                      // Each card shows its own download, not the selected provider's.
+                      const cardProgress = progressEvents[id];
+                      const cardError = providerErrors[id];
                       return (
                         <div
                           key={id}
@@ -517,12 +525,24 @@ function SettingsView({
                               </Button>
                             )}
                           </div>
-                          {isInstalling && progressEvent && (
+                          {isInstalling && (
                             <div className="mt-4">
-                              <Progress value={Math.round((progressEvent.progress ?? 0) * 100)} />
-                              <p className="mt-2 text-xs text-(--muted-foreground)">
-                                {progressEvent.message ?? progressEvent.asset ?? copy.verifyAssets}
-                              </p>
+                              <Progress value={Math.round((cardProgress?.progress ?? 0) * 100)} />
+                              <div className="mt-2 flex items-baseline justify-between gap-3 text-xs text-(--muted-foreground)">
+                                <p className="min-w-0 truncate">
+                                  {cardProgress?.message ?? cardProgress?.asset ?? copy.verifyAssets}
+                                </p>
+                                {formatDownloadProgress(cardProgress) && (
+                                  <p className="shrink-0 font-mono tabular-nums">
+                                    {formatDownloadProgress(cardProgress)}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                          {!isInstalling && cardError && (
+                            <div className="mt-4">
+                              <ErrorMessage>{cardError}</ErrorMessage>
                             </div>
                           )}
                         </div>

@@ -505,6 +505,36 @@ def _detect_device_hint() -> str:
 
 _BACKEND_HINTS: dict[tuple, str] = {}
 
+# Download sizes, used to show both model downloads as one progress bar.
+OMNIVOICE_GGUF_BYTES = 1_350_296_096
+WHISPER_GGUF_BYTES = 934_337_536
+
+
+def _overall_progress(
+    on_progress: Callable[[dict[str, Any]], None] | None, done: int, size: int, total: int
+) -> Callable[[dict[str, Any]], None] | None:
+    """Rescale one model's download progress to the share of every missing byte.
+
+    Each event is reported as the "download" phase, so the desktop shows it on
+    the provider's bar instead of as a transcription step.
+    """
+    if on_progress is None:
+        return None
+
+    def report(event: dict[str, Any]) -> None:
+        part = event.get("progress")
+        if isinstance(part, (int, float)) and total > 0:
+            downloaded = done + min(1.0, max(0.0, float(part))) * size
+            event = {
+                **event,
+                "progress": downloaded / total,
+                "downloaded_bytes": int(downloaded),
+                "total_bytes": total,
+            }
+        on_progress({**event, "phase": "download"})
+
+    return report
+
 
 # Set from the desktop's Settings through set_idle_unload_seconds; it wins
 # over TTS_MCP_IDLE_UNLOAD_SECONDS once set.
@@ -728,17 +758,34 @@ class Engine:
         on_progress: Callable[[dict[str, Any]], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
     ) -> dict[str, Any]:
-        """Download and verify the OmniVoice and Whisper GGUF models."""
+        """Download and verify the OmniVoice and Whisper GGUF models.
+
+        Progress covers both downloads as one bar: ``progress`` is the share
+        of all missing bytes, with ``downloaded_bytes`` and ``total_bytes``.
+        """
         if not self.model_status()["ready"]:
             with self._model_lock:
                 if should_cancel and should_cancel():
                     raise DownloadCancelled("Model download cancelled")
-                self._audio_cpp_omnivoice().ensure_model(
-                    on_progress, should_cancel, cancelled=DownloadCancelled
-                )
-                self._audio_cpp_whisper().ensure_model(
-                    on_progress, should_cancel, cancelled=DownloadCancelled
-                )
+                omnivoice = self._audio_cpp_omnivoice()
+                whisper = self._audio_cpp_whisper()
+                parts = [
+                    (runner, size)
+                    for runner, size in (
+                        (omnivoice, OMNIVOICE_GGUF_BYTES),
+                        (whisper, WHISPER_GGUF_BYTES),
+                    )
+                    if not runner.model_ready()
+                ]
+                total = sum(size for _, size in parts)
+                done = 0
+                for runner, size in parts:
+                    runner.ensure_model(
+                        _overall_progress(on_progress, done, size, total),
+                        should_cancel,
+                        cancelled=DownloadCancelled,
+                    )
+                    done += size
         if on_progress:
             on_progress({"phase": "verify", "progress": 1.0, "message": "Model verified"})
         return self.model_status()

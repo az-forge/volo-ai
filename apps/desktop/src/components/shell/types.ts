@@ -5,6 +5,8 @@ export type ShellEngine = {
   modelReady: boolean;
   providerReady: boolean;
   device: string;
+  /** A model download that is running, shown under the engine status. */
+  download?: { label: string; progress: number | null; detail: string | null } | null;
 };
 
 export type ShellUpdate = {

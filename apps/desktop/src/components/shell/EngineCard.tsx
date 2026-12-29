@@ -1,3 +1,4 @@
+import { Progress } from "@/components/ui/progress";
 import type { UiCopy } from "@/lib/i18n";
 import type { Language, ProviderId } from "@/lib/sidecar";
 import type { ShellEngine } from "./types";
@@ -39,6 +40,17 @@ function EngineCard({
       <p className="mt-1.5 truncate font-mono text-[9px] uppercase tracking-[0.1em] text-(--muted-foreground)">
         {language.toUpperCase()} · {provider.toUpperCase()} · {engine.device.toUpperCase()}
       </p>
+      {engine.download && (
+        <div className="mt-2.5">
+          <div className="flex items-baseline justify-between gap-2 text-[10px] text-(--muted-foreground)">
+            <span className="truncate">{engine.download.label}</span>
+            {engine.download.detail && (
+              <span className="shrink-0 font-mono tabular-nums">{engine.download.detail}</span>
+            )}
+          </div>
+          <Progress className="mt-1" value={Math.round((engine.download.progress ?? 0) * 100)} />
+        </div>
+      )}
     </div>
   );
 }
