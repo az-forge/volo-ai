@@ -101,7 +101,7 @@ export default async function ChangelogPage({ params }: PageProps) {
           {entries.length > 0 ? (
             <ol className="changelog-list">
               {entries.map((entry, index) => (
-                <li key={entry.tag}>
+                <li key={entry.tag} id={entry.tag}>
                   <article className="changelog-entry">
                     <div className="changelog-entry-head">
                       <div className="changelog-entry-meta">

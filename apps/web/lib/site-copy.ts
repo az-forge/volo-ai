@@ -181,12 +181,12 @@ export const copy = {
         intro: "Updates, hardware, and diagnostics on your terms.",
         items: [
           {
-            title: "Release notices only",
-            body: "Volo AI checks for a newer stable release at startup — and whenever you ask — then shows a notice with a link to that release. It never downloads or installs an update itself.",
+            title: "Updates in one click",
+            body: "Volo AI checks for a newer stable release when it opens and every 6 hours. Update now downloads and installs it and keeps your models, voices, and audio; a .deb or .rpm install gets a download button instead.",
           },
           {
             title: "Optional NVIDIA runtime",
-            body: "Linux x64 runs on CPU by default. Install a version-matched NVIDIA runtime from Settings; if the GPU check fails, synthesis falls back to CPU.",
+            body: "Linux x64 runs on CPU by default. From Settings, install the version-matched NVIDIA add-on, about 1.5 GB, which runs audio.cpp with CUDA; if the GPU check fails, synthesis falls back to CPU.",
           },
           {
             title: "Local diagnostics",
@@ -264,6 +264,51 @@ export const copy = {
         "label": "Open source license"
       }
     ],
+    whatsNewEyebrow: "NEW IN 0.4.0",
+    whatsNewTitle: "Lighter on your machine.",
+    whatsNewIntro:
+      "Version 0.4.0 drops PyTorch. OmniVoice, Whisper, and VieNeu now all run on the bundled audio.cpp engine, from compact Q8_0 models.",
+    whatsNewFigures: [
+      {
+        label: "OmniVoice memory use",
+        before: "7.4 GB",
+        after: "1.8 GB",
+        note: "Approximate, measured on a 4-core Linux test machine.",
+      },
+      {
+        label: "OmniVoice download",
+        before: "4.5 GB",
+        after: "2.2 GB",
+        note: "Existing installs download the new models once after updating.",
+      },
+      {
+        label: "NVIDIA add-on for Linux",
+        before: "4.7 GB",
+        after: "1.46 GB",
+        note: "Now runs audio.cpp with CUDA.",
+      },
+    ],
+    whatsNewPoints: [
+      {
+        title: "Free memory when idle",
+        body: "Choose in Settings how long an unused model stays loaded: 1, 5, 15, or 30 minutes, or never. The default is 5 minutes.",
+      },
+      {
+        title: "A faster second take",
+        body: "VieNeu keeps its model loaded between renders, so the next take starts sooner.",
+      },
+      {
+        title: "Transcribe finds the language",
+        body: "Video transcription detects the spoken language by itself.",
+      },
+      {
+        title: "Saved voices keep working",
+        body: "Voices you saved in an earlier version work as they are.",
+      },
+    ],
+    whatsNewNote:
+      "0.4.0 was tested on GitHub's Linux, Windows, and virtual Mac machines, not yet on a real Mac or NVIDIA card.",
+    whatsNewLink: "Read the 0.4.0 notes",
     showcaseEyebrow: "INSIDE THE APP",
     showcaseTitle: "One quiet window for all of it.",
     showcaseNote: "Illustration of the desktop app.",
@@ -587,12 +632,12 @@ export const copy = {
         intro: "Cập nhật, phần cứng và chẩn đoán theo cách của bạn.",
         items: [
           {
-            title: "Chỉ thông báo bản mới",
-            body: "Volo AI kiểm tra bản ổn định mới hơn khi khởi động — và bất cứ khi nào bạn yêu cầu — rồi hiện thông báo kèm liên kết đến bản phát hành đó. Ứng dụng không tự tải hay cài đặt bản cập nhật.",
+            title: "Cập nhật một chạm",
+            body: "Volo AI kiểm tra bản ổn định mới hơn mỗi khi mở và cứ 6 giờ một lần. Nút Cập nhật ngay tải và cài bản mới, giữ nguyên model, giọng và âm thanh của bạn; bản cài .deb hay .rpm sẽ có nút tải bộ cài mới thay vào đó.",
           },
           {
             title: "Runtime NVIDIA tùy chọn",
-            body: "Bản Linux x64 chạy CPU theo mặc định. Cài đặt runtime NVIDIA khớp phiên bản từ Settings; nếu kiểm tra GPU thất bại, việc tổng hợp quay về CPU.",
+            body: "Bản Linux x64 chạy CPU theo mặc định. Từ Cài đặt, cài gói NVIDIA khớp phiên bản, khoảng 1,5 GB, chạy audio.cpp với CUDA; nếu kiểm tra GPU thất bại, việc tổng hợp quay về CPU.",
           },
           {
             title: "Chẩn đoán lưu cục bộ",
@@ -670,6 +715,51 @@ export const copy = {
         "label": "Giấy phép mã nguồn mở"
       }
     ],
+    whatsNewEyebrow: "MỚI TRONG 0.4.0",
+    whatsNewTitle: "Nhẹ hơn trên máy của bạn.",
+    whatsNewIntro:
+      "Bản 0.4.0 bỏ hẳn PyTorch. OmniVoice, Whisper và VieNeu giờ đều chạy trên engine audio.cpp đi kèm, với model Q8_0 gọn nhẹ.",
+    whatsNewFigures: [
+      {
+        label: "RAM khi chạy OmniVoice",
+        before: "7,4 GB",
+        after: "1,8 GB",
+        note: "Số gần đúng, đo trên máy thử Linux 4 nhân.",
+      },
+      {
+        label: "Dung lượng tải OmniVoice",
+        before: "4,5 GB",
+        after: "2,2 GB",
+        note: "Bản đã cài sẽ tải model mới một lần sau khi cập nhật.",
+      },
+      {
+        label: "Gói NVIDIA cho Linux",
+        before: "4,7 GB",
+        after: "1,46 GB",
+        note: "Giờ chạy audio.cpp với CUDA.",
+      },
+    ],
+    whatsNewPoints: [
+      {
+        title: "Giải phóng RAM khi rảnh",
+        body: "Chọn trong Cài đặt thời gian giữ model chưa dùng: 1, 5, 15 hoặc 30 phút, hoặc không bao giờ. Mặc định là 5 phút.",
+      },
+      {
+        title: "Lần tạo thứ hai nhanh hơn",
+        body: "VieNeu giữ model trong bộ nhớ giữa các lần tạo, nên lần sau bắt đầu sớm hơn.",
+      },
+      {
+        title: "Chép lời tự nhận ngôn ngữ",
+        body: "Khi chép lời video, app tự nhận ra ngôn ngữ đang nói.",
+      },
+      {
+        title: "Giọng đã lưu vẫn dùng được",
+        body: "Các giọng bạn lưu ở bản trước dùng tiếp như cũ.",
+      },
+    ],
+    whatsNewNote:
+      "Bản 0.4.0 đã được thử trên máy Linux, Windows và Mac ảo của GitHub, chưa thử trên Mac thật hay card NVIDIA thật.",
+    whatsNewLink: "Xem ghi chú bản 0.4.0",
     showcaseEyebrow: "BÊN TRONG ỨNG DỤNG",
     showcaseTitle: "Mọi việc gói gọn trong một cửa sổ.",
     showcaseNote: "Hình minh họa giao diện ứng dụng.",
