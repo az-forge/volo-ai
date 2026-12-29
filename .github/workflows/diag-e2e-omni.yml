@@ -1,0 +1,60 @@
+name: Diag OmniVoice torch-free end to end (temporary, do not merge)
+on:
+  push:
+    branches: [diag/45-ram-compare]
+    paths: [".github/workflows/diag-e2e-omni.yml", "diag/e2e_omni.py", "diag/compare_saved.py"]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: diagsrc
+      - uses: actions/checkout@v4
+        with:
+          ref: perf/53-omnivoice-audiocpp
+          path: app
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install --yes cmake ffmpeg
+      - name: Build the patched audio.cpp as the release does
+        run: |
+          git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
+          for patch in app/patches/audiocpp/*.patch; do git -C audio.cpp apply "$GITHUB_WORKSPACE/$patch"; done
+          cd audio.cpp
+          scripts/build_linux.sh --backend cpu --model-set custom --models vieneu_v3_turbo,crisperwhisper,omnivoice \
+            --target audiocpp_cli --target audiocpp_server --native-cpu OFF --deployment-build
+          mkdir -p "$RUNNER_TEMP/bin"
+          cp "$(find build -type f -name audiocpp_cli -print -quit)" "$RUNNER_TEMP/bin/audiocpp_cli"
+          cp "$(find build -type f -name audiocpp_server -print -quit)" "$RUNNER_TEMP/bin/audiocpp_server"
+          "$RUNNER_TEMP/bin/audiocpp_cli" --list-loaders
+      - name: Install the app without PyTorch
+        run: |
+          python -m pip install -e "app[mp3]"
+          python -c "import importlib.util as u; assert u.find_spec('torch') is None; print('no torch installed')"
+      - name: End to end
+        env:
+          TTS_MCP_DATA_DIR: ${{ runner.temp }}/data
+          TTS_MCP_AUDIOCPP_PATH: ${{ runner.temp }}/bin/audiocpp_cli
+        run: |
+          python diagsrc/diag/e2e_omni.py "$RUNNER_TEMP/out" "$GITHUB_WORKSPACE/diagsrc/diag/ref-linh-vi.wav" \
+            "Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử, với nhiều đền chùa, phố cổ và hồ nước. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm rồi ăn phở hoặc bánh cuốn trước khi đi làm."
+          tail -5 "$RUNNER_TEMP/data/audiocpp-omnivoice.log" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-omni
+          path: ${{ runner.temp }}/out
+      - name: PyTorch reads what audio.cpp saved, and makes the same tokens
+        run: |
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu torch==2.10.0+cpu torchaudio==2.10.0+cpu omnivoice
+          python diagsrc/diag/compare_saved.py "$GITHUB_WORKSPACE/app/src" "$RUNNER_TEMP/data/voices/linh/prompt.pt" \
+            "$GITHUB_WORKSPACE/diagsrc/diag/ref-linh-vi.wav" \
+            "Hà Nội là thủ đô của Việt Nam, nằm bên bờ sông Hồng. Thành phố có hơn một nghìn năm lịch sử, với nhiều đền chùa, phố cổ và hồ nước. Mỗi buổi sáng, người dân thường tập thể dục quanh hồ Hoàn Kiếm rồi ăn phở hoặc bánh cuốn trước khi đi làm."
