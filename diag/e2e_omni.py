@@ -63,9 +63,6 @@ for name, kwargs in {
     "saved_auto_vi": dict(
         text=TEXT_VI, voice_clone_prompt=engine.load_voice_profile("linh_auto")["prompt"], language="vi"
     ),
-    "design_en": dict(text=TEXT_EN, instruct="female, young adult", language="en"),
-    "auto_en": dict(text=TEXT_EN, language="en"),
-    "mp3_ref_no_text_vi": dict(text=TEXT_VI, ref_audio=str(out / "ref.mp3"), language="vi"),
     "normalize_vi": dict(text="Tôi có 25 con mèo.", language="vi", normalize_text=True),
     "pad_fade_vi": dict(
         text=TEXT_VI,
@@ -78,6 +75,9 @@ for name, kwargs in {
     if audio is not None:
         sf.write(str(out / f"{name}.wav"), audio, 24000)
         results[name]["duration"] = round(len(audio) / 24000, 2)
+        loud = np.flatnonzero(np.abs(audio) > 0.02)
+        results[name]["first_sound_ms"] = int(loud[0] / 24) if loud.size else None
+        results[name]["first_300ms_rms"] = float(np.sqrt(np.mean(audio[loud[0]:loud[0] + 7200] ** 2))) if loud.size else None
         results[name]["server_rss_mb"] = server_rss()
         heard = engine.transcribe_with_timestamps((audio.astype(np.float32), 24000))["text"]
         results[name]["heard"] = heard
