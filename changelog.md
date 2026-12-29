@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.1
+
+### Highlights
+
+- Model downloads now show their progress. Downloading OmniVoice shows one bar for both of its model files with the percent and size (for example "42% · 960 / 2,179 MB"), in Settings → Model and on the Engine card in the sidebar, even while VieNeu-TTS is the selected provider. In 0.4.0 the bar and any download error only appeared for the selected provider, so the OmniVoice download looked stuck when VieNeu was selected.
+- If an OmniVoice or VieNeu download fails, its error now shows on that provider's card in Settings.
+
 ## v0.4.0
 
 ### Highlights
