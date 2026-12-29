@@ -861,7 +861,7 @@ class VieNeuProvider:
 
                 served = False
                 server = self._warm_server(binary)
-                if server is not None:
+                while server is not None:
                     try:
                         native_output.write_bytes(
                             server.request(
@@ -878,13 +878,28 @@ class VieNeuProvider:
                             str(native_output), dtype="float32", always_2d=True
                         )
                         served = True
+                        break
                     except (AudioCppServerError, OSError, RuntimeError) as exc:
+                        native_output.unlink(missing_ok=True)
+                        failed_key = self._server_key
+                        self.stop_server()
+                        if server.backend != "cpu":
+                            # A GPU backend that crashes (Metal on some Macs)
+                            # still leaves the CPU; stay there for this binary.
+                            print(
+                                f"[tts-mcp] audio.cpp server failed on {server.backend}, "
+                                f"using CPU: {exc}",
+                                file=sys.stderr,
+                            )
+                            self._cpu_fallback_key = binary_key
+                            backends = ("cpu",)
+                            server = self._warm_server(binary)
+                            continue
                         # The CLI below still renders this request; skip the
                         # server until its binary or the model changes.
-                        native_output.unlink(missing_ok=True)
-                        self._server_disabled_key = self._server_key
-                        self.stop_server()
+                        self._server_disabled_key = failed_key
                         print(f"[tts-mcp] audio.cpp server unavailable: {exc}", file=sys.stderr)
+                        break
                 if not served:
                     for index, backend in enumerate(backends):
                         if index:

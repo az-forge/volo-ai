@@ -43,7 +43,8 @@ FAKE_SERVER = textwrap.dedent(
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             with log.open("a") as handle:
                 handle.write(json.dumps({"path": self.path, "body": body, "config": config}) + "\\n")
-            if os.environ.get("FAKE_AUDIOCPP_FAIL") == "1":
+            failing = os.environ.get("FAKE_AUDIOCPP_FAIL_BACKEND")
+            if os.environ.get("FAKE_AUDIOCPP_FAIL") == "1" or failing == config["backend"]:
                 self.send_response(500)
                 self.end_headers()
                 self.wfile.write(b"boom")

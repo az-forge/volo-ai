@@ -452,6 +452,25 @@ class VieNeuSynthesisTests(VieNeuAssetFixture, unittest.TestCase):
         self.assertEqual(len(logged_requests(self.root)), 1)
         self.assertEqual(sum("--out" in command for command in self.audio_cpp_commands), 2)
 
+    @unittest.skipIf(os.name == "nt", "the fake server is a POSIX script")
+    def test_server_that_fails_on_the_gpu_retries_on_cpu(self):
+        from test_audiocpp_server import logged_requests, write_fake_server
+
+        write_fake_server(self.root)
+        self.addCleanup(self.provider.stop_server)
+        with (
+            patch.dict("os.environ", {"FAKE_AUDIOCPP_FAIL_BACKEND": "metal"}),
+            patch.object(self.provider, "_cli_backend", side_effect=lambda _binary: (
+                "cpu" if self.provider._cpu_fallback_key else "metal"
+            )),
+        ):
+            result = self.invoke()
+            self.invoke()
+        self.assertTrue(Path(result["audio_path"]).is_file())
+        backends = [request["config"]["backend"] for request in logged_requests(self.root)]
+        self.assertEqual(backends, ["metal", "cpu", "cpu"])
+        self.assertFalse(any("--out" in command for command in self.audio_cpp_commands))
+
     def test_preset_uses_manifest_assets_and_writes_48khz(self):
         result = self.invoke()
         info = sf.info(result["audio_path"])
