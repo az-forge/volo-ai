@@ -184,6 +184,44 @@ export default async function LocaleHomePage({ params }: PageProps) {
           ))}
         </ul>
 
+        <section className="whatsnew-section page-shell" id="whats-new" aria-labelledby="whatsnew-title">
+          <div className="section-heading">
+            <p className="eyebrow"><span className="eyebrow-mark" aria-hidden="true" />{text.whatsNewEyebrow}</p>
+            <h2 id="whatsnew-title">{text.whatsNewTitle}</h2>
+            <p className="whatsnew-intro">{text.whatsNewIntro}</p>
+          </div>
+          <div className="whatsnew-body">
+            <ul className="whatsnew-figures">
+              {text.whatsNewFigures.map((figure) => (
+                <li key={figure.label}>
+                  <span className="whatsnew-figure-label">{figure.label}</span>
+                  <span className="whatsnew-figure-values">
+                    <s>{figure.before}</s>
+                    <IconArrowRight />
+                    <b>{figure.after}</b>
+                  </span>
+                  <span className="whatsnew-figure-note">{figure.note}</span>
+                </li>
+              ))}
+            </ul>
+            <ul className="whatsnew-points">
+              {text.whatsNewPoints.map((point) => (
+                <li key={point.title}>
+                  <h3>{point.title}</h3>
+                  <p>{point.body}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="whatsnew-note">
+              <IconInfo />
+              <span>
+                {text.whatsNewNote}{" "}
+                <a href={`/${locale}/changelog#v0.4.0`}>{text.whatsNewLink}<IconArrowRight /></a>
+              </span>
+            </p>
+          </div>
+        </section>
+
         <section className="about-section page-shell" id="about" aria-labelledby="about-title">
           <div className="section-heading">
             <p className="eyebrow"><span className="eyebrow-mark" aria-hidden="true" />{text.aboutEyebrow}</p>
