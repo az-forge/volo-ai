@@ -1,6 +1,6 @@
 """Read and write OmniVoice voice prompts (prompt.pt) without PyTorch.
 
-``VoiceClonePrompt.save`` writes ``torch.save({"ref_audio_tokens": LongTensor
+``VoiceClonePrompt.save`` writes ``torch.save({"format_version": 1, "ref_audio_tokens": LongTensor
 (codebooks, frames), "ref_text": str, "ref_rms": float})``: a zip archive
 holding a pickle and one raw storage per tensor. This module reads that file
 with a restricted unpickler (it builds only plain containers and numpy arrays,
@@ -36,6 +36,8 @@ _STORAGE_DTYPES = {
 # Largest prompt accepted: OmniVoice trims references to about 20 s, which
 # is 500 frames of 8 codebooks; this leaves ample headroom.
 MAX_TOKENS = 8 * 25 * 300
+# VoiceClonePrompt.save's _VOICE_CLONE_PROMPT_FORMAT_VERSION (omnivoice 0.2).
+PROMPT_FORMAT_VERSION = 1
 
 
 class PromptFormatError(ValueError):
@@ -177,8 +179,9 @@ def write_prompt(prompt: SavedPrompt, destination: Path) -> None:
     """Write ``prompt`` as torch.save would write VoiceClonePrompt.save's dict.
 
     The pickle is built opcode by opcode (protocol 2) because PyTorch is not
-    installed: {"ref_audio_tokens": LongTensor (codebooks, frames),
-    "ref_text": str, "ref_rms": float}, with the tensor stored in data/0.
+    installed: {"format_version": 1, "ref_audio_tokens": LongTensor
+    (codebooks, frames), "ref_text": str, "ref_rms": float}, with the tensor
+    stored in data/0. VoiceClonePrompt.load refuses a file without the version.
     """
     tokens = np.ascontiguousarray(prompt.tokens, dtype="<i8")
     if tokens.ndim != 2 or tokens.size == 0 or tokens.size > MAX_TOKENS:
@@ -206,6 +209,8 @@ def write_prompt(prompt: SavedPrompt, destination: Path) -> None:
     )
     body = (
         b"\x80\x02}("
+        + _pickle_str("format_version")
+        + _pickle_int(PROMPT_FORMAT_VERSION)
         + _pickle_str("ref_audio_tokens")
         + tensor
         + _pickle_str("ref_text")

@@ -164,6 +164,7 @@ class PromptFileTests(unittest.TestCase):
         self.assertAlmostEqual(prompt.ref_rms, 0.12)
         self.assertTrue(torch.equal(loaded["ref_audio_tokens"], tokens))
         self.assertEqual(loaded["ref_text"], "Hà Nội")
+        self.assertEqual(loaded["format_version"], 1)
 
 
 @unittest.skipIf(os.name == "nt", "the fake CLI is a POSIX script")
