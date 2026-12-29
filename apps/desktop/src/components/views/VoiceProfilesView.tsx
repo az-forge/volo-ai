@@ -471,7 +471,7 @@ function VoiceProfilesView({
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="ml-auto flex items-center gap-2">
                             {voice.ref_audio && (
                               <InlineAudioPreview
                                 audioPath={voice.ref_audio}

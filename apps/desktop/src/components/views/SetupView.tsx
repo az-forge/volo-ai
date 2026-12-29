@@ -320,7 +320,10 @@ function SetupScreen({
                           key={asset}
                           className="flex items-center gap-3 rounded-xl border border-(--border) bg-(--surface-muted) px-3.5 py-3 text-sm"
                         >
-                          <CheckCircle2 className="size-4 text-(--success)" />
+                          {/* A list of what will be downloaded; tick only what is there. */}
+                          <CheckCircle2
+                            className={`size-4 ${providerIsReady(providers?.[id]) ? "text-(--success)" : "text-(--muted-foreground)"}`}
+                          />
                           {asset}
                         </div>
                       ))}

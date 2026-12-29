@@ -4,11 +4,14 @@ function Metric({
   label,
   value,
   tone,
+  size = "lg",
   className,
 }: {
   label: string;
   value: string;
   tone?: "default" | "success" | "destructive" | "accent";
+  /** "sm" for dense detail grids, such as long model ids. */
+  size?: "lg" | "sm";
   className?: string;
 }) {
   const toneClass =
@@ -27,7 +30,8 @@ function Metric({
       <p
         title={value}
         className={cn(
-          "mt-1.5 truncate text-xl font-semibold leading-tight tracking-[-0.03em] tabular-nums",
+          "mt-1.5 truncate font-semibold leading-tight tabular-nums",
+          size === "sm" ? "text-sm" : "text-xl tracking-[-0.03em]",
           toneClass,
         )}
       >

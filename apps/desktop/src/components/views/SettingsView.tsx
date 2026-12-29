@@ -621,14 +621,18 @@ function SettingsView({
                       label={copy.omniVoiceFiles}
                       value={modelReady ? copy.verifiedAssets : copy.unverifiedAssets}
                     />
-                    <span className="font-mono text-lg font-semibold text-(--accent)">
-                      {modelProgress !== null ? `${modelProgress}%` : "—"}
-                    </span>
+                    {modelProgress !== null && (
+                      <span className="font-mono text-lg font-semibold text-(--accent)">
+                        {`${modelProgress}%`}
+                      </span>
+                    )}
                   </div>
                   <Progress value={modelProgress} className="mt-5" />
-                  <p className="mt-3 text-xs text-(--muted-foreground)">
-                    {engineOnline ? copy.offlineEngine : copy.unavailable}
-                  </p>
+                  {!modelReady && (
+                    <p className="mt-3 text-xs text-(--muted-foreground)">
+                      {copy.modelNotDownloaded}
+                    </p>
+                  )}
                 </div>
                 <div className="mt-5 grid gap-3 md:grid-cols-3">
                   {assets.map((asset) => (
@@ -649,31 +653,35 @@ function SettingsView({
                   ))}
                 </div>
                 <div className="mt-6 grid gap-x-4 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-                  <Metric label={copy.modelId} value={modelId} />
-                  <Metric label={copy.tokenizerId} value={tokenizerId} />
-                  <Metric label={copy.asrModelId} value={asrModelId} />
+                  <Metric size="sm" label={copy.modelId} value={modelId} />
+                  <Metric size="sm" label={copy.tokenizerId} value={tokenizerId} />
+                  <Metric size="sm" label={copy.asrModelId} value={asrModelId} />
                   <Metric
+                    size="sm"
                     label={copy.connection}
                     value={engineOnline ? copy.offlineEngine : copy.unavailable}
                   />
                   <Metric
+                    size="sm"
                     label={copy.device}
                     value={backendLabel(providers?.[selectedProvider]?.backend ?? device, copy)}
                   />
                   {resources?.peak_rss_bytes != null && (
                     <Metric
+                      size="sm"
                       label={copy.peakMemory}
                       value={formatMegabytes(resources.peak_rss_bytes)}
                     />
                   )}
                   {resources?.gpu_memory_bytes != null && (
                     <Metric
+                      size="sm"
                       label={copy.gpuMemory}
                       value={formatMegabytes(resources.gpu_memory_bytes)}
                     />
                   )}
-                  <Metric label={copy.languages} value="EN · VI" />
-                  <Metric label={copy.sampleRate} value="24 KHZ" />
+                  <Metric size="sm" label={copy.languages} value="EN · VI" />
+                  <Metric size="sm" label={copy.sampleRate} value="24 KHZ" />
                 </div>
                 {(setupError || modelStatusError) && (
                   <div className="mt-5">
