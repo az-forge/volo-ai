@@ -10,6 +10,7 @@ class ServerTests(unittest.TestCase):
     def test_status_reports_provider_state_and_manifest_voices(self):
         engine = Mock()
         engine.model_status.return_value = {"ready": True}
+        engine.runtime_available.return_value = True
         vieneu = Mock()
         vieneu.status.return_value = {
             "model_ready": False,
@@ -22,7 +23,6 @@ class ServerTests(unittest.TestCase):
         with (
             patch("tts_mcp.server.get_engine", return_value=engine),
             patch("tts_mcp.server.get_vieneu_provider", return_value=vieneu),
-            patch("tts_mcp.server.importlib.util.find_spec", return_value=object()),
         ):
             result = status()
 
@@ -34,6 +34,7 @@ class ServerTests(unittest.TestCase):
     def test_status_recommends_preparing_unready_omnivoice_model(self):
         engine = Mock()
         engine.model_status.return_value = {"ready": False}
+        engine.runtime_available.return_value = True
         vieneu = Mock()
         vieneu.status.return_value = {
             "model_ready": False,
@@ -46,7 +47,6 @@ class ServerTests(unittest.TestCase):
         with (
             patch("tts_mcp.server.get_engine", return_value=engine),
             patch("tts_mcp.server.get_vieneu_provider", return_value=vieneu),
-            patch("tts_mcp.server.importlib.util.find_spec", return_value=object()),
         ):
             result = status()
 
@@ -505,6 +505,7 @@ class MCPProtocolTests(unittest.IsolatedAsyncioTestCase):
     async def test_calls_vieneu_status_prepare_and_speak_tools(self):
         engine = Mock()
         engine.model_status.return_value = {"ready": True}
+        engine.runtime_available.return_value = True
         vieneu = Mock()
         vieneu.status.return_value = {
             "model_ready": False,
@@ -519,7 +520,6 @@ class MCPProtocolTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("tts_mcp.server.get_engine", return_value=engine),
             patch("tts_mcp.server.get_vieneu_provider", return_value=vieneu),
-            patch("tts_mcp.server.importlib.util.find_spec", return_value=object()),
             patch("tts_mcp.server.Engine.list_voices", return_value=[]),
         ):
             async with Client(server) as client:

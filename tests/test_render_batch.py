@@ -55,21 +55,11 @@ class RenderBatchTests(unittest.TestCase):
             texts = Path(tmp) / "texts.txt"
             texts.write_text("một\n\nhai\n", encoding="utf-8")
             with patch.object(render_batch, "get_engine", return_value=engine), \
-                 patch.object(render_batch, "save_audio"), \
-                 patch.object(render_batch, "_clear_mps_cache"):
+                 patch.object(render_batch, "save_audio"):
                 render_batch.main(["--texts", str(texts), "--outdir", str(Path(tmp) / "out"), "--voice", "v"])
 
         self.assertEqual(engine.profile_loads, ["v"])
         self.assertEqual(len(engine.calls), 2)
-
-    def test_cache_cleared_every_n_items(self):
-        engine = FakeEngine()
-        with tempfile.TemporaryDirectory() as tmp, \
-             patch.object(render_batch, "save_audio"), \
-             patch.object(render_batch, "_clear_mps_cache") as clear:
-            render_batch.render(engine, "PROMPT", ["a", "b", "c", "d", "e"], Path(tmp), empty_cache_every=2)
-
-        self.assertEqual(clear.call_count, 2)
 
     def test_steps_default_is_16(self):
         args = render_batch.build_parser().parse_args(

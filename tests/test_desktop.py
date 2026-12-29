@@ -3,11 +3,11 @@ import io
 import json
 import os
 import queue
+import subprocess
 import sys
 import tempfile
 import threading
 import time
-import types
 import unittest
 import wave
 from datetime import datetime, timezone
@@ -67,6 +67,7 @@ class DesktopWorkerTests(unittest.TestCase):
             "asr_model": "asr-id",
         }
         engine.gpu_memory_bytes.return_value = None
+        engine.runtime_available.return_value = True
 
         response = dispatch_request(
             {"id": "1", "type": "status"}, engine, vieneu_provider=vieneu_provider
@@ -93,6 +94,7 @@ class DesktopWorkerTests(unittest.TestCase):
             "asr_model": "asr-id",
         }
         engine.gpu_memory_bytes.return_value = None
+        engine.runtime_available.return_value = True
         vieneu_provider = Mock()
         vieneu_provider.status.return_value = {
             "model_ready": True,
@@ -135,6 +137,7 @@ class DesktopWorkerTests(unittest.TestCase):
             "asr_model": "asr-id",
         }
         engine.gpu_memory_bytes.return_value = None
+        engine.runtime_available.return_value = True
         vieneu_provider = Mock()
         vieneu_provider.status.return_value = {
             "model_ready": True,
@@ -1737,6 +1740,7 @@ class DesktopWorkerTests(unittest.TestCase):
             "asr_model": "asr-id",
         }
         engine.gpu_memory_bytes.return_value = None
+        engine.runtime_available.return_value = True
         source = io.StringIO(json.dumps({"id": "1", "type": "status"}) + "\n")
         target = io.StringIO()
 
@@ -2959,6 +2963,7 @@ class DesktopWorkerTests(unittest.TestCase):
             "asr_model": "a",
         }
         engine.gpu_memory_bytes.return_value = None
+        engine.runtime_available.return_value = True
 
         def generate(*args, should_cancel=None, **kwargs):
             while not lock.acquire(timeout=0.05):
@@ -4325,33 +4330,52 @@ class StallTracebackTests(unittest.TestCase):
 
 class ImportCheckTests(unittest.TestCase):
     def test_import_check_reports_a_broken_import(self):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def broken_import(name, globals=None, locals=None, fromlist=(), level=0):
+            if "audiocpp_omnivoice" in (fromlist or ()):
+                raise ModuleNotFoundError("No module named 'tts_mcp.audiocpp_omnivoice'")
+            return real_import(name, globals, locals, fromlist, level)
+
         stderr = io.StringIO()
         with (
-            patch.dict(sys.modules, {"omnivoice": None}),
+            patch("builtins.__import__", side_effect=broken_import),
             contextlib.redirect_stderr(stderr),
         ):
             self.assertEqual(desktop_module._import_check(), 1)
         self.assertIn("Import check failed: ModuleNotFoundError", stderr.getvalue())
 
     def test_import_check_passes_when_imports_load(self):
-        fake_omnivoice = types.ModuleType("omnivoice")
-        fake_omnivoice.OmniVoice = object
-        whisper = types.ModuleType("transformers.models.whisper")
-        whisper.modeling_whisper = types.ModuleType("transformers.models.whisper.modeling_whisper")
-        pipelines = types.ModuleType("transformers.pipelines")
-        pipelines.automatic_speech_recognition = types.ModuleType(
-            "transformers.pipelines.automatic_speech_recognition"
-        )
-        with patch.dict(
-            sys.modules,
-            {
-                "omnivoice": fake_omnivoice,
-                "transformers.models.whisper": whisper,
-                "transformers.models.whisper.modeling_whisper": whisper.modeling_whisper,
-                "transformers.pipelines": pipelines,
-                "transformers.pipelines.automatic_speech_recognition": (
-                    pipelines.automatic_speech_recognition
-                ),
-            },
+        self.assertEqual(desktop_module._import_check(), 0)
+
+
+class RuntimeCheckTests(unittest.TestCase):
+    def run_check(self, backend: str, devices: str) -> tuple[int, str]:
+        stderr = io.StringIO()
+        listing = subprocess.CompletedProcess([], 0, devices, "")
+        with (
+            patch("tts_mcp.desktop_vieneu.audio_cpp_cli_path", return_value=Path("cli")),
+            patch(
+                "tts_mcp.desktop_vieneu.VieNeuProvider._detect_backend", return_value=backend
+            ),
+            patch("subprocess.run", return_value=listing),
+            contextlib.redirect_stderr(stderr),
         ):
-            self.assertEqual(desktop_module._import_check(), 0)
+            return desktop_module._runtime_check(), stderr.getvalue()
+
+    def test_passes_with_a_cuda_device(self):
+        code, _ = self.run_check(
+            "cuda", 'available_devices=2\nCUDA:0 "NVIDIA RTX 4070" [GPU]\nCPU:0 "x" [CPU]\n'
+        )
+        self.assertEqual(code, 0)
+
+    def test_fails_without_a_cuda_device_or_build(self):
+        listing = 'available_devices=1\nCPU:0 "x" [CPU]\nselect with: --backend <cuda|cpu>\n'
+        code, errors = self.run_check("cuda", listing)
+        self.assertEqual(code, 1)
+        self.assertIn("no CUDA device", errors)
+        code, errors = self.run_check("cpu", listing)
+        self.assertEqual(code, 1)
+        self.assertIn("without CUDA", errors)

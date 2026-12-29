@@ -341,7 +341,11 @@ class VieNeuProvider:
 
     @staticmethod
     def _detect_backend(binary: Path) -> str:
-        """Return "metal" when the CLI advertises it in --version, else "cpu"."""
+        """Return the GPU backend the CLI advertises in --version, else "cpu".
+
+        A build has at most one GPU backend: Metal on macOS, CUDA in the
+        NVIDIA add-on.
+        """
         try:
             result = subprocess.run(
                 [str(binary), "--version"],
@@ -358,12 +362,15 @@ class VieNeuProvider:
         for line in (result.stdout or "").splitlines():
             if line.strip().startswith("backends:"):
                 backends = {item.strip() for item in line.partition(":")[2].split(",")}
-                return "metal" if "metal" in backends else "cpu"
+                for gpu in ("cuda", "metal"):
+                    if gpu in backends:
+                        return gpu
+                return "cpu"
         return "cpu"
 
     def _cli_backend(self, binary: Path | None) -> str:
         """Return the preferred audio.cpp backend for the current binary."""
-        if sys.platform != "darwin" or binary is None:
+        if binary is None:
             return "cpu"
         key = _file_key(binary)
         if key == self._cpu_fallback_key:
@@ -848,11 +855,8 @@ class VieNeuProvider:
                     serialized = str(value).lower() if isinstance(value, bool) else str(value)
                     config_args.extend(("--request-option", f"{key}={serialized}"))
                 binary_key = _file_key(binary)
-                backends = (
-                    ("metal", "cpu")
-                    if self._cli_backend(binary) == "metal"
-                    else ("cpu",)
-                )
+                preferred = self._cli_backend(binary)
+                backends = (preferred, "cpu") if preferred != "cpu" else ("cpu",)
                 import soundfile as sf
 
                 served = False

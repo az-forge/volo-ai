@@ -1,19 +1,17 @@
-"""OmniVoice engine wrapper — lazy load, device auto-detect, voice profile cache."""
+"""OmniVoice engine: audio.cpp rendering, Whisper transcription, voice profiles."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import re
 import shutil
 import sqlite3
 import sys
-import time
 import tempfile
 import threading
 import uuid
-from contextlib import closing, contextmanager
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
@@ -26,10 +24,6 @@ DATA_DIR = Path(os.environ.get("TTS_MCP_DATA_DIR", Path.home() / ".tts-mcp"))
 VOICES_DIR = DATA_DIR / "voices"
 DB_PATH = DATA_DIR / "volo.db"
 MODELS_DIR = DATA_DIR / "models"
-MODEL_DIR = MODELS_DIR / "omnivoice"
-TOKENIZER_DIR = MODEL_DIR / "audio_tokenizer"
-ASR_DIR = MODELS_DIR / "whisper-large-v3-turbo"
-READY_MARKER = MODELS_DIR / "ready.json"
 SAMPLE_RATE = 24000  # OmniVoice outputs at 24 kHz
 MODEL_ID = "k2-fsa/OmniVoice"
 TOKENIZER_ID = "eustlb/higgs-audio-v2-tokenizer"
@@ -81,6 +75,16 @@ def _acquire_lock_cancelable(
     if should_cancel and should_cancel():
         lock.release()
         raise DownloadCancelled(message)
+
+
+class SavedVoicePrompt:
+    """A saved clone voice: the prompt.pt that audio.cpp reads directly."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+
+    def __repr__(self) -> str:
+        return f"SavedVoicePrompt({str(self.path)!r})"
 
 
 class DownloadCancelled(RuntimeError):
@@ -153,6 +157,8 @@ def _copy_file_atomic(source: Path, destination: Path) -> None:
 
 
 def _save_prompt_atomic(prompt: Any, destination: Path) -> None:
+    from tts_mcp.omnivoice_prompt import write_prompt
+
     destination.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(
         dir=destination.parent,
@@ -162,10 +168,76 @@ def _save_prompt_atomic(prompt: Any, destination: Path) -> None:
     os.close(descriptor)
     temporary_path = Path(temporary)
     try:
-        prompt.save(str(temporary_path))
+        write_prompt(prompt, temporary_path)
         os.replace(temporary_path, destination)
     finally:
         temporary_path.unlink(missing_ok=True)
+
+
+# OmniVoice's reference handling, kept so voices clone as they did: a reference
+# over 20 s with no transcript is cut to at most 15 s at a pause first, and
+# only that part is transcribed and encoded.
+REFERENCE_TRIM_THRESHOLD_SECONDS = 20.0
+REFERENCE_MAX_SECONDS = 15.0
+REFERENCE_MIN_SECONDS = 3.0
+
+
+def _trim_long_reference(samples: Any, sample_rate: int) -> Any:
+    """Port of OmniVoice's trim_long_audio: split at the last pause before 15 s."""
+    import numpy as np
+
+    if len(samples) / sample_rate <= REFERENCE_TRIM_THRESHOLD_SECONDS:
+        return samples
+    max_ms = int(REFERENCE_MAX_SECONDS * 1000)
+    min_ms = int(REFERENCE_MIN_SECONDS * 1000)
+    total_ms = len(samples) * 1000 // sample_rate
+    try:
+        from pydub import AudioSegment
+        from pydub.silence import detect_nonsilent
+
+        pcm = (np.clip(samples, -1.0, 1.0) * 32767.0).astype("<i2")
+        segment = AudioSegment(pcm.tobytes(), frame_rate=sample_rate, sample_width=2, channels=1)
+        nonsilent = detect_nonsilent(segment, min_silence_len=100, silence_thresh=-40, seek_step=10)
+    except ImportError:
+        nonsilent = []
+    best_split = 0
+    for start, end in nonsilent:
+        if best_split < start <= max_ms:
+            best_split = start
+        if end > max_ms:
+            break
+    if best_split < min_ms:
+        best_split = min(max_ms, total_ms)
+    return samples[: best_split * sample_rate // 1000]
+
+
+def _load_reference(path: Path) -> tuple[Any, int]:
+    """Read reference audio as mono float32 samples and their sample rate."""
+    import numpy as np
+    import soundfile as sf
+
+    try:
+        samples, rate = sf.read(str(path), dtype="float32", always_2d=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(f"Reference audio could not be read: {exc}") from exc
+    mono = samples.mean(axis=1) if samples.shape[1] > 1 else samples[:, 0]
+    if mono.size == 0:
+        raise ValueError("Reference audio is empty")
+    return np.ascontiguousarray(mono, dtype=np.float32), int(rate)
+
+
+def _write_wav(samples: Any, sample_rate: int, destination: Path) -> Path:
+    import wave
+
+    import numpy as np
+
+    pcm = (np.clip(samples, -1.0, 1.0) * 32767.0).astype("<i2")
+    with wave.open(str(destination), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(sample_rate)
+        out.writeframes(pcm.tobytes())
+    return destination
 
 
 def _validate_reference_audio_path(value: str) -> Path:
@@ -407,107 +479,24 @@ def _open_database() -> sqlite3.Connection:
     return connection
 
 
-def _download_asset(
-    repo_id: str,
-    destination: Path,
-    on_progress: Callable[[dict[str, Any]], None] | None,
-    should_cancel: Callable[[], bool] | None,
-) -> None:
-    """Download one Hugging Face snapshot and translate tqdm into events."""
-    from huggingface_hub import snapshot_download
-    from tqdm.auto import tqdm
+def _audio_cpp_cli() -> Path | None:
+    from tts_mcp.desktop_vieneu import audio_cpp_cli_path
 
-    destination.parent.mkdir(parents=True, exist_ok=True)
-
-    class ProgressBar(tqdm):
-        def update(self, n=1):
-            if should_cancel and should_cancel():
-                raise DownloadCancelled("Model download cancelled")
-            result = super().update(n)
-            if on_progress:
-                progress = None
-                if self.total:
-                    progress = min(1.0, self.n / self.total)
-                now = time.monotonic()
-                last_emit = getattr(self, "_last_progress_emit", None)
-                if last_emit is None or progress == 1.0 or now - last_emit >= 0.1:
-                    self._last_progress_emit = now
-                    on_progress(
-                        {
-                            "phase": "download",
-                            "asset": repo_id,
-                            "progress": progress,
-                            "message": self.desc or f"Downloading {repo_id}",
-                        }
-                    )
-            return result
-
-    if on_progress:
-        on_progress(
-            {
-                "phase": "download",
-                "asset": repo_id,
-                "progress": 0.0,
-                "message": f"Preparing {repo_id}",
-            }
-        )
-    snapshot_download(
-        repo_id=repo_id,
-        local_dir=str(destination),
-        max_workers=4,
-        tqdm_class=ProgressBar,
-    )
-
-
-def _detect_device() -> str:
-    """Auto-detect best available compute device."""
-    try:
-        import torch
-
-        if torch.cuda.is_available():
-            return "cuda:0"
-        if torch.backends.mps.is_available():
-            return "mps"
-    except ImportError:
-        pass
-    return "cpu"
-
-
-def _torch_cuda_build(origin: str) -> bool | None:
-    """Return whether the installed torch is a CUDA build, without importing it.
-
-    Reads the build stamp PyTorch ships in torch/version.py. None means the
-    stamp is missing or unparseable — an uncertain case for the caller.
-    """
-    try:
-        source = Path(origin).with_name("version.py").read_text(encoding="utf-8")
-    except OSError:
-        return None
-    match = re.search(r"^cuda\b[^=\n]*=\s*['\"]?([^'\"\s]+)", source, re.M)
-    if match is None:
-        return None
-    return match.group(1) != "None"
+    return audio_cpp_cli_path()
 
 
 def _detect_device_hint() -> str:
-    """Return the _detect_device result without paying torch's import cost.
+    """Return the backend audio.cpp renders on: "cuda", "metal" or "cpu".
 
-    Status probes call this so a cold first request does not block on loading
-    hundreds of MB of torch libraries. The shortcut is sound only where no
-    accelerator can exist — the packaged Windows desktop sidecar installs a
-    CPU-only torch (PyPI's win_amd64 wheel stamps version.py cuda = None) —
-    so every other platform or uncertain package state defers to exact
-    detection.
+    It is the GPU backend the bundled build advertises; a GPU that fails at
+    render time moves that model to the CPU for the session.
     """
-    if "torch" in sys.modules or sys.platform != "win32":
-        return _detect_device()
-    try:
-        spec = importlib.util.find_spec("torch")
-    except (ImportError, ValueError):
-        spec = None
-    if spec is None or spec.origin is None or _torch_cuda_build(spec.origin) is not False:
-        return _detect_device()
-    return "cpu"
+    cli = _audio_cpp_cli()
+    if cli is None or not cli.is_file():
+        return "cpu"
+    from tts_mcp.desktop_vieneu import VieNeuProvider
+
+    return VieNeuProvider._detect_backend(cli)
 
 
 # Set from the desktop's Settings through set_idle_unload_seconds; it wins
@@ -538,58 +527,6 @@ def _idle_unload_seconds() -> float:
     except ValueError:
         return float(DEFAULT_IDLE_UNLOAD_SECONDS)
     return value if value > 0 else 0.0
-
-
-def _get_asr_dtype(device: str):
-    """Whisper runs in half precision on accelerators.
-
-    fp16 halves Whisper large-v3-turbo's ~3.2 GB of fp32 weights. MPS is
-    included (OmniVoice's own loader only uses fp16 on CUDA/XPU); CPU stays
-    fp32 because half-precision matmuls there are slow or unsupported.
-    """
-    try:
-        import torch
-    except ImportError:
-        return None
-    if device.startswith(("cuda", "xpu")) or device == "mps":
-        return torch.float16
-    return torch.float32
-
-
-def _release_accelerator_cache() -> None:
-    """Return freed tensor memory to the OS/driver; torch caches it otherwise."""
-    torch = sys.modules.get("torch")
-    if torch is None:
-        return
-    try:
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-    except Exception:
-        pass
-    try:
-        mps = getattr(torch, "mps", None)
-        if mps is not None and torch.backends.mps.is_available():
-            mps.empty_cache()
-    except Exception:
-        pass
-
-
-def _get_dtype():
-    """Get optimal dtype for the device.
-
-    Half precision on CUDA and MPS. On Apple Silicon fp16 cut OmniVoice's GPU
-    allocation from 2.6-3.7 GB to 1.4 GB with no NaN output in a listening
-    comparison (#45). CPU stays fp32: half-precision matmuls there are slow.
-    """
-    try:
-        import torch
-
-        device = _detect_device()
-        if device.startswith("cuda") or device == "mps":
-            return torch.float16
-        return torch.float32
-    except ImportError:
-        return None
 
 
 def _process_peak_rss() -> int | None:
@@ -660,28 +597,16 @@ def _log_stderr(message: str) -> None:
 
 
 class Engine:
-    """Singleton OmniVoice engine wrapper with lazy loading."""
+    """Singleton engine: OmniVoice and Whisper through audio.cpp, voice profiles."""
 
     _instance: "Engine | None" = None
-    _model: Any = None
-    # Whisper is loaded on its own, only when transcription or a reference
-    # transcript needs it, so text-to-speech does not hold ~3 GB of ASR weights.
-    _asr_pipe: Any = None
-    # Whisper through the audio.cpp CLI, preferred where it runs (see
-    # _audio_cpp_whisper); the Python pipeline above is the fallback.
+    # OmniVoice through a warm audio.cpp server; see _audio_cpp_omnivoice.
+    _omnivoice_cpp: Any = None
+    # Whisper through the audio.cpp CLI, one process per transcription.
     _whisper_cpp: Any = None
     _model_lock = threading.Lock()
-    _asr_lock = threading.Lock()
-    # Tracks callers holding a model reference so idle release never drops a
-    # model mid-request (a dropped model would be loaded a second time).
-    _usage_lock = threading.Lock()
-    _active_uses = 0
-    _model_last_used = 0.0
-    _asr_last_used = 0.0
-    _reaper: "threading.Thread | None" = None
-    # One model call at a time: the desktop sidecar renders on its request loop while
-    # transcription and seed imports run on worker threads, and concurrent MPS work
-    # aborts the process. ponytail: a long transcription makes a render wait for it.
+    # One render at a time. Transcription runs in its own process and does not
+    # take this lock.
     _inference_lock = threading.Lock()
 
     def __new__(cls):
@@ -689,238 +614,98 @@ class Engine:
             cls._instance = super().__new__(cls)
         return cls._instance
 
-    @property
-    def model(self):
-        """Lazy-load OmniVoice model on first access."""
-        if self._model is None:
-            self._load_model()
-        return self._model
-
-    def _load_model(self):
-        """Load OmniVoice model — heavy, only called once."""
-        from omnivoice import OmniVoice
-
-        self.ensure_model()
-        device = _detect_device()
-        dtype = _get_dtype()
-        kwargs: dict[str, Any] = {"device_map": device}
-        if dtype is not None:
-            kwargs["dtype"] = dtype
-
-        _log_stderr(f"[tts-mcp] Loading OmniVoice on {device} ({dtype})...")
-        # No load_asr: Whisper is attached from _asr() only when a reference
-        # transcript is missing. The name/device still point OmniVoice's own
-        # fallback at the local copy so it never downloads.
-        kwargs.update(
-            {
-                "asr_model_name": str(ASR_DIR),
-                "asr_device": device,
-            }
-        )
-        with self._model_lock:
-            if self._model is None:
-                self._model = OmniVoice.from_pretrained(str(MODEL_DIR), **kwargs)
-                self._model_last_used = time.monotonic()
-        self._start_idle_reaper()
-        _log_stderr("[tts-mcp] Model loaded.")
-
-    def _asr(self):
-        """Return the Whisper pipeline, loading it alone on first use."""
-        if self._asr_pipe is None:
-            from transformers import pipeline as hf_pipeline
-
-            device = _detect_device()
-            dtype = _get_asr_dtype(device)
-            kwargs: dict[str, Any] = {"device": device}
-            if dtype is not None:
-                kwargs["dtype"] = dtype
-            with self._asr_lock:
-                if self._asr_pipe is None:
-                    _log_stderr(f"[tts-mcp] Loading Whisper on {device} ({dtype})...")
-                    self._asr_pipe = hf_pipeline(
-                        "automatic-speech-recognition", model=str(ASR_DIR), **kwargs
-                    )
-                    self._asr_last_used = time.monotonic()
-            self._start_idle_reaper()
-        return self._asr_pipe
-
     def _audio_cpp_whisper(self) -> Any:
-        """Return the audio.cpp Whisper runner when this machine should use it.
-
-        PyTorch Whisper on an NVIDIA GPU is several times faster than the CPU
-        audio.cpp build, so CUDA keeps the Python pipeline unless
-        TTS_MCP_AUDIOCPP_WHISPER=1. TTS_MCP_AUDIOCPP_WHISPER=0 turns it off.
-        """
-        from tts_mcp.audiocpp_whisper import AudioCppWhisper, enabled_by_env
-
-        override = enabled_by_env()
-        if override is False:
-            return None
+        """Return the audio.cpp Whisper runner."""
         if self._whisper_cpp is None:
+            from tts_mcp.audiocpp_whisper import AudioCppWhisper
             from tts_mcp.desktop_vieneu import VieNeuProvider, audio_cpp_cli_path
 
             self._whisper_cpp = AudioCppWhisper(
                 MODELS_DIR, audio_cpp_cli_path, VieNeuProvider._detect_backend
             )
-        if self._whisper_cpp.cli() is None:
-            return None
-        if override is None and _detect_device_hint().startswith("cuda"):
-            return None
         return self._whisper_cpp
+
+    def _audio_cpp_omnivoice(self) -> Any:
+        """Return the audio.cpp OmniVoice runner."""
+        if self._omnivoice_cpp is None:
+            from tts_mcp.audiocpp_omnivoice import AudioCppOmniVoice
+            from tts_mcp.desktop_vieneu import VieNeuProvider, audio_cpp_cli_path
+
+            self._omnivoice_cpp = AudioCppOmniVoice(
+                MODELS_DIR,
+                audio_cpp_cli_path,
+                VieNeuProvider._audio_cpp_server_path,
+                VieNeuProvider._detect_backend,
+                _idle_unload_seconds,
+                log_path=DATA_DIR / "audiocpp-omnivoice.log",
+            )
+        return self._omnivoice_cpp
+
+    def runtime_available(self) -> bool:
+        """Whether this build's audio.cpp can run OmniVoice."""
+        return self._audio_cpp_omnivoice().binaries() is not None
 
     def prepare_transcription(
         self,
         on_progress: Callable[[dict[str, Any]], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
     ) -> bool:
-        """Fetch the audio.cpp Whisper model if it will be used; True when ready.
-
-        False means transcription uses the Python pipeline. Only a cancel is
-        raised; a failed download falls back and is retried next time.
-        """
+        """Fetch the Whisper model if needed; True when transcription can run."""
         whisper = self._audio_cpp_whisper()
-        if whisper is None or whisper.cli() is None:
+        if whisper.cli() is None:
             return False
-        try:
-            whisper.ensure_model(on_progress, should_cancel, cancelled=DownloadCancelled)
-        except DownloadCancelled:
-            raise
-        except Exception as exc:
-            _log_stderr(f"[tts-mcp] audio.cpp Whisper download failed: {exc}")
-            return False
+        whisper.ensure_model(on_progress, should_cancel, cancelled=DownloadCancelled)
         return True
 
-    def _attach_asr(self, model: Any, ref_audio: Any, ref_text: Any, used: set[str]) -> None:
-        """Give OmniVoice a Whisper when it must transcribe a reference."""
-        # OmniVoice declares _asr_pipe and transcribes the reference itself when
-        # ref_text is None; a model without the attribute never needs Whisper.
-        if ref_audio is not None and ref_text is None and hasattr(model, "_asr_pipe"):
-            if model._asr_pipe is None:
-                whisper = self._audio_cpp_whisper()
-                if whisper is not None and whisper.ready():
-                    # OmniVoice still trims the reference before it asks for
-                    # text, so only the transcriber changes.
-                    model._asr_pipe = whisper.pipeline(self._asr)
-                else:
-                    model._asr_pipe = self._asr()
-            if model._asr_pipe is self._asr_pipe:
-                used.add("whisper")
+    def _transcribe_reference(self, samples: Any, sample_rate: int) -> str:
+        whisper = self._audio_cpp_whisper()
+        if whisper.cli() is None:
+            raise RuntimeError("This build has no audio.cpp Whisper to transcribe the reference")
+        if not whisper.model_ready():
+            self.prepare_transcription()
+        text = whisper.transcribe(samples, sample_rate)["text"].strip()
+        if not text:
+            raise ValueError("No speech was recognised in the reference audio")
+        return text
 
-    @contextmanager
-    def _in_use(self, *kinds: str):
-        """Mark a model call in progress so idle release waits for it.
+    def _prepare_reference(
+        self, ref_audio: str | Path, ref_text: str | None, work_dir: Path, preprocess: bool
+    ) -> tuple[Path, str]:
+        """Return a mono 16-bit WAV for audio.cpp and the transcript it matches."""
+        from tts_mcp.omnivoice_text import add_punctuation
 
-        Yields the set of models the call uses; each is stamped as used when
-        the call ends, so a long render is not counted as idle time.
-        """
-        used = set(kinds)
-        with self._usage_lock:
-            self._active_uses += 1
-        try:
-            yield used
-        finally:
-            with self._usage_lock:
-                self._active_uses -= 1
-                now = time.monotonic()
-                if "omnivoice" in used:
-                    self._model_last_used = now
-                if "whisper" in used:
-                    self._asr_last_used = now
+        samples, rate = _load_reference(Path(ref_audio))
+        if ref_text is None or not ref_text.strip():
+            if preprocess:
+                samples = _trim_long_reference(samples, rate)
+            ref_text = self._transcribe_reference(samples, rate)
+        if preprocess:
+            ref_text = add_punctuation(ref_text)
+        return _write_wav(samples, rate, work_dir / "reference.wav"), ref_text
 
     def release_idle_models(
         self, idle_seconds: float | None = None, now: float | None = None
     ) -> list[str]:
-        """Drop models unused for ``idle_seconds``; return what was released.
+        """Stop the OmniVoice server when idle; return what was released.
 
-        The next request loads them again (a few seconds from local disk).
+        The server also stops itself on the same limit; Whisper runs as a
+        one-shot process and holds nothing between transcriptions.
         """
-        limit = _idle_unload_seconds() if idle_seconds is None else idle_seconds
-        if limit <= 0:
+        runner = self._omnivoice_cpp
+        if runner is None:
             return []
-        current = time.monotonic() if now is None else now
-        released: list[str] = []
-        with self._usage_lock:
-            if self._active_uses:
-                return []
-            if not self._inference_lock.acquire(blocking=False):
-                return []
-            try:
-                drop_asr = (
-                    self._asr_pipe is not None and current - self._asr_last_used >= limit
-                )
-                drop_model = (
-                    self._model is not None and current - self._model_last_used >= limit
-                )
-                # Non-blocking: a lock held elsewhere (a download, a load) means
-                # the model is busy, so this round skips it instead of waiting.
-                if drop_asr and self._asr_lock.acquire(blocking=False):
-                    try:
-                        self._asr_pipe = None
-                        if self._model is not None and hasattr(self._model, "_asr_pipe"):
-                            self._model._asr_pipe = None
-                    finally:
-                        self._asr_lock.release()
-                    released.append("whisper")
-                if drop_model and self._model_lock.acquire(blocking=False):
-                    try:
-                        self._model = None
-                    finally:
-                        self._model_lock.release()
-                    released.append("omnivoice")
-            finally:
-                self._inference_lock.release()
-        if released:
-            import gc
-
-            gc.collect()
-            _release_accelerator_cache()
-            _log_stderr(f"[tts-mcp] Released idle models: {', '.join(released)}")
-        return released
+        return ["omnivoice"] if runner.release_if_idle() else []
 
     def apply_idle_unload_seconds(self, seconds: float) -> float:
-        """Set the idle limit and start releasing loaded models under it."""
-        value = set_idle_unload_seconds(seconds)
-        if value > 0 and (self._model is not None or self._asr_pipe is not None):
-            self._start_idle_reaper()
-        return value
-
-    def _start_idle_reaper(self) -> None:
-        """Start the background thread that releases idle models (once)."""
-        limit = _idle_unload_seconds()
-        if limit <= 0:
-            return
-        with self._usage_lock:
-            if self._reaper is not None and self._reaper.is_alive():
-                return
-
-            def reap() -> None:
-                while True:
-                    # Re-read each round: the limit can change from Settings.
-                    current = _idle_unload_seconds()
-                    time.sleep(max(1.0, min(30.0, current / 4)) if current > 0 else 30.0)
-                    try:
-                        self.release_idle_models()
-                    except Exception:
-                        pass
-                    with self._usage_lock:
-                        if self._model is None and self._asr_pipe is None:
-                            self._reaper = None
-                            return
-
-            thread = threading.Thread(target=reap, name="tts-mcp-idle-release", daemon=True)
-            self._reaper = thread
-            thread.start()
+        """Set the idle limit; running servers re-read it on their next check."""
+        return set_idle_unload_seconds(seconds)
 
     def model_status(self) -> dict[str, Any]:
-        """Return whether all assets needed for offline generation are ready."""
-        ready = (
-            READY_MARKER.is_file()
-            and (MODEL_DIR / "config.json").is_file()
-            and TOKENIZER_DIR.is_dir()
-            and (ASR_DIR / "config.json").is_file()
-        )
+        """Return whether the models for offline generation are downloaded."""
+        omnivoice = self._audio_cpp_omnivoice()
+        whisper = self._audio_cpp_whisper()
         return {
-            "ready": ready,
+            "ready": omnivoice.model_ready() and whisper.model_ready(),
             "device": _detect_device_hint(),
             "model": MODEL_ID,
             "tokenizer": TOKENIZER_ID,
@@ -928,21 +713,7 @@ class Engine:
         }
 
     def gpu_memory_bytes(self) -> int | None:
-        """Best-effort GPU memory held by the loaded models; None when idle."""
-        if self._model is None and self._asr_pipe is None:
-            return None
-        try:
-            import torch
-
-            device = _detect_device()
-            if device.startswith("cuda"):
-                return int(torch.cuda.memory_allocated())
-            if device == "mps":
-                allocated = getattr(torch.mps, "current_allocated_memory", None)
-                if allocated is not None:
-                    return int(allocated())
-        except Exception:
-            pass
+        """GPU memory is held by the audio.cpp processes, which do not report it."""
         return None
 
     def ensure_model(
@@ -950,52 +721,19 @@ class Engine:
         on_progress: Callable[[dict[str, Any]], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
     ) -> dict[str, Any]:
-        """Download and verify all assets needed for local generation."""
-        if self.model_status()["ready"]:
-            if on_progress:
-                on_progress(
-                    {
-                        "phase": "ready",
-                        "progress": 1.0,
-                        "message": "Model ready",
-                    }
+        """Download and verify the OmniVoice and Whisper GGUF models."""
+        if not self.model_status()["ready"]:
+            with self._model_lock:
+                if should_cancel and should_cancel():
+                    raise DownloadCancelled("Model download cancelled")
+                self._audio_cpp_omnivoice().ensure_model(
+                    on_progress, should_cancel, cancelled=DownloadCancelled
                 )
-            return self.model_status()
-
-        with self._model_lock:
-            if self.model_status()["ready"]:
-                return self.model_status()
-            if should_cancel and should_cancel():
-                raise DownloadCancelled("Model download cancelled")
-
-            _download_asset(MODEL_ID, MODEL_DIR, on_progress, should_cancel)
-            if not TOKENIZER_DIR.is_dir():
-                _download_asset(TOKENIZER_ID, TOKENIZER_DIR, on_progress, should_cancel)
-            _download_asset(ASR_ID, ASR_DIR, on_progress, should_cancel)
-
-            MODELS_DIR.mkdir(parents=True, exist_ok=True)
-            marker_tmp = READY_MARKER.with_suffix(".tmp")
-            marker_tmp.write_text(
-                json.dumps(
-                    {
-                        "model": MODEL_ID,
-                        "tokenizer": TOKENIZER_ID,
-                        "asr_model": ASR_ID,
-                    },
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
-            marker_tmp.replace(READY_MARKER)
-
+                self._audio_cpp_whisper().ensure_model(
+                    on_progress, should_cancel, cancelled=DownloadCancelled
+                )
         if on_progress:
-            on_progress(
-                {
-                    "phase": "verify",
-                    "progress": 1.0,
-                    "message": "Model verified",
-                }
-            )
+            on_progress({"phase": "verify", "progress": 1.0, "message": "Model verified"})
         return self.model_status()
 
     def generate(
@@ -1013,96 +751,75 @@ class Engine:
         generation_config: dict[str, Any] | None = None,
         should_cancel: Callable[[], bool] | None = None,
     ) -> np.ndarray:
-        """Generate audio from text.
+        """Generate speech; return float32 samples at 24 kHz.
 
-        Modes (auto-detected from args):
+        Modes:
         - Voice clone: ref_audio provided (with optional ref_text)
         - Voice design: instruct provided (no ref_audio)
         - Auto voice: neither ref_audio nor instruct
         - Saved voice: voice_clone_prompt provided (overrides ref_audio)
         """
-        kwargs: dict[str, Any] = {
-            "text": text,
-            "speed": speed,
-            "num_step": num_step,
-        }
-        if duration is not None:
-            kwargs["duration"] = duration
+        from tts_mcp.audiocpp_omnivoice import request_options
+
+        if should_cancel and should_cancel():
+            raise DownloadCancelled("Synthesis cancelled")
         if normalize_text:
-            kwargs["normalize_text"] = True
-        if language is not None:
-            kwargs["language"] = language
-        if generation_config:
-            kwargs.update(
-                {
-                    key: value
-                    for key, value in generation_config.items()
-                    if key in GENERATION_CONFIG_KEYS
-                }
-            )
+            from tts_mcp.omnivoice_text import normalize_text as normalize
 
+            text = normalize(text, language)
+        config = {
+            key: value
+            for key, value in (generation_config or {}).items()
+            if key in GENERATION_CONFIG_KEYS
+        }
+        options = request_options(
+            language=language,
+            speed=speed,
+            num_step=num_step,
+            duration=duration,
+            generation_config=config,
+        )
+        runner = self._audio_cpp_omnivoice()
+        prompt_path = None
         if voice_clone_prompt is not None:
-            kwargs["voice_clone_prompt"] = voice_clone_prompt
-        elif ref_audio is not None:
-            kwargs["ref_audio"] = ref_audio
-            if ref_text is not None:
-                kwargs["ref_text"] = ref_text
-        elif instruct is not None:
-            kwargs["instruct"] = instruct
-
-        with self._in_use("omnivoice") as used:
-            model = self.model
-            if voice_clone_prompt is None:
-                self._attach_asr(model, ref_audio, ref_text, used)
-            _acquire_lock_cancelable(
-                self._inference_lock, should_cancel, "Synthesis cancelled"
-            )
+            prompt_path = getattr(voice_clone_prompt, "path", None)
+            if prompt_path is None:
+                raise ValueError("voice_clone_prompt must be a saved voice")
+        with tempfile.TemporaryDirectory(prefix="tts-render-") as temp_dir:
+            ref_wav = None
+            if prompt_path is None and ref_audio is not None:
+                ref_wav, ref_text = self._prepare_reference(
+                    ref_audio,
+                    ref_text,
+                    Path(temp_dir),
+                    bool(config.get("preprocess_prompt", True)),
+                )
+            _acquire_lock_cancelable(self._inference_lock, should_cancel, "Synthesis cancelled")
             try:
-                audio_list = model.generate(**kwargs)
+                return runner.synthesize(
+                    text,
+                    options=options,
+                    instruct=instruct if prompt_path is None and ref_wav is None else None,
+                    prompt_path=prompt_path,
+                    ref_wav=ref_wav,
+                    ref_text=ref_text,
+                )
             finally:
                 self._inference_lock.release()
-        return audio_list[0]  # np.ndarray shape (T,) at 24 kHz
 
     def transcribe_with_timestamps(self, audio: tuple) -> dict[str, Any]:
-        """Return Whisper timestamped chunks.
+        """Return Whisper text and timestamped chunks, detecting the language.
 
-        The audio.cpp CLI transcribes when it is ready (detecting the
-        language); otherwise, or if it fails, the Python pipeline does.
-        Callers must verify ``model_status()`` first. Only Whisper is loaded;
-        OmniVoice stays unloaded unless speech generation needs it. The same
-        pipeline serves OmniVoice's reference transcription, so no duplicate
-        ASR model is created.
+        Callers must verify ``model_status()`` (or prepare_transcription) first.
         """
         whisper = self._audio_cpp_whisper()
-        if whisper is not None and whisper.ready():
-            from tts_mcp.audiocpp_whisper import AudioCppWhisperError
-
-            waveform, sample_rate = audio
-            try:
-                # A separate process, so renders need not wait on _inference_lock.
-                result = whisper.transcribe(waveform, sample_rate, words=True)
-            except AudioCppWhisperError as exc:
-                whisper.disable(str(exc))
-            else:
-                if not result["chunks"] and result["text"]:
-                    result["chunks"] = [{"timestamp": (0.0, None), "text": result["text"]}]
-                return result
-
-        import numpy as np
-        import torch
-
-        with self._in_use("whisper"):
-            pipe = self._asr()
-            if pipe is None:
-                raise RuntimeError("The Whisper ASR pipeline could not be loaded")
-            waveform, sample_rate = audio
-            # Sequential long-form decoding, not chunk_length_s: chunked decoding merged
-            # minutes of speech into single segments and dropped words on long videos.
-            with self._inference_lock, torch.inference_mode():
-                return pipe(
-                    {"array": np.squeeze(np.asarray(waveform)), "sampling_rate": sample_rate},
-                    return_timestamps=True,
-                )
+        if not whisper.ready():
+            raise RuntimeError("Whisper is not ready; download the models first")
+        waveform, sample_rate = audio
+        result = whisper.transcribe(waveform, sample_rate, words=True)
+        if not result["chunks"] and result["text"]:
+            result["chunks"] = [{"timestamp": (0.0, None), "text": result["text"]}]
+        return result
 
     # ── Voice profile management ──────────────────────────────────────
 
@@ -1252,13 +969,12 @@ class Engine:
                 reference_path = staging_dir / f"reference{source.suffix.lower()}"
                 prompt_path = staging_dir / "prompt.pt"
                 _copy_file_atomic(source, reference_path)
-                with self._in_use("omnivoice") as used:
-                    model = self.model
-                    self._attach_asr(model, str(reference_path), ref_text, used)
+                with tempfile.TemporaryDirectory(prefix="tts-voice-") as temp_dir:
+                    ref_wav, transcript = self._prepare_reference(
+                        reference_path, ref_text, Path(temp_dir), True
+                    )
                     with self._inference_lock:
-                        prompt = model.create_voice_clone_prompt(
-                            ref_audio=str(reference_path), ref_text=ref_text
-                        )
+                        prompt = self._audio_cpp_omnivoice().encode_reference(ref_wav, transcript)
                 _save_prompt_atomic(prompt, prompt_path)
 
                 if profile_dir.exists():
@@ -1695,9 +1411,7 @@ class Engine:
             raise FileNotFoundError(
                 f"Voice profile '{name}' not found. Saved voices: {self.list_voices()}"
             )
-        from omnivoice import VoiceClonePrompt
-
-        return {"kind": "clone", "prompt": VoiceClonePrompt.load(str(prompt_path))}
+        return {"kind": "clone", "prompt": SavedVoicePrompt(prompt_path)}
 
     def load_voice(self, name: str):
         """Load a saved voice clone prompt by name for CLI and MCP callers."""

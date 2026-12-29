@@ -140,8 +140,8 @@ class VieNeuAssetTests(VieNeuAssetFixture, unittest.TestCase):
             ):
                 first = self.provider.status()
                 second = self.provider.status()
-        expected = 2 if sys.platform == "darwin" else 1
-        self.assertEqual(run.call_count, expected)
+        # --list-loaders and --version, once each.
+        self.assertEqual(run.call_count, 2)
         self.assertEqual(manifest_probe.call_count, 1)
         self.assertEqual(first, second)
 
@@ -158,8 +158,7 @@ class VieNeuAssetTests(VieNeuAssetFixture, unittest.TestCase):
                 self.provider.status()
                 binary.write_text("#!/bin/sh\n# changed binary\n", encoding="utf-8")
                 self.provider.status()
-        expected = 4 if sys.platform == "darwin" else 2
-        self.assertEqual(run.call_count, expected)
+        self.assertEqual(run.call_count, 4)
 
     def test_ready_model_does_not_redownload(self):
         self.write_complete_assets()
@@ -869,18 +868,40 @@ class VieNeuSynthesisTests(VieNeuAssetFixture, unittest.TestCase):
         self.assertEqual(backend, "cpu")
         self.assertTrue(Path(result["audio_path"]).is_file())
 
-    def test_non_macos_never_probes_metal(self):
+    def test_cpu_only_build_renders_on_cpu(self):
+        def run_cpu_cli(args, **kwargs):
+            if "--version" in args:
+                self.audio_cpp_commands.append(list(args))
+                return subprocess.CompletedProcess(args, 0, "audio.cpp dev\nbackends: cpu\n", "")
+            return self.run_audio_cpp(args, **kwargs)
+
         with patch.object(sys, "platform", "linux"):
-            result = self.synthesize_preset(self.run_metal_cli)
+            result = self.synthesize_preset(run_cpu_cli)
             backend = self.status_backend()
 
-        self.assertFalse(any("--version" in c for c in self.audio_cpp_commands))
         commands = self.synth_commands()
         self.assertEqual(len(commands), 1)
         command = commands[0]
         self.assertEqual(command[command.index("--backend") + 1], "cpu")
         self.assertEqual(backend, "cpu")
         self.assertTrue(Path(result["audio_path"]).is_file())
+
+    def test_cuda_build_renders_on_cuda(self):
+        def run_cuda_cli(args, **kwargs):
+            if "--version" in args:
+                self.audio_cpp_commands.append(list(args))
+                return subprocess.CompletedProcess(
+                    args, 0, "audio.cpp dev\nbackends: cpu,cuda\n", ""
+                )
+            return self.run_audio_cpp(args, **kwargs)
+
+        with patch.object(sys, "platform", "linux"):
+            self.synthesize_preset(run_cuda_cli)
+            backend = self.status_backend()
+
+        (command,) = self.synth_commands()
+        self.assertEqual(command[command.index("--backend") + 1], "cuda")
+        self.assertEqual(backend, "cuda")
 
     def test_metal_failure_retries_cpu_and_reports_cpu(self):
         backends = []

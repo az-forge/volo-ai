@@ -14,7 +14,6 @@ from tts_mcp.audiocpp_whisper import (
     MIN_MODEL_BYTES,
     AudioCppWhisper,
     AudioCppWhisperError,
-    WhisperPipe,
     restore_punctuation,
     words_to_chunks,
 )
@@ -120,7 +119,7 @@ class AudioCppWhisperTests(unittest.TestCase):
         env = patch.dict(os.environ, {}, clear=False)
         env.start()
         self.addCleanup(env.stop)
-        for key in ("TTS_MCP_AUDIOCPP_WHISPER", "FAKE_NO_WHISPER", "FAKE_FAIL_BACKEND"):
+        for key in ("FAKE_NO_WHISPER", "FAKE_FAIL_BACKEND"):
             os.environ.pop(key, None)
 
     def tearDown(self):
@@ -142,11 +141,6 @@ class AudioCppWhisperTests(unittest.TestCase):
         os.environ["FAKE_NO_WHISPER"] = "1"
         write_model(self.root / "models")
         self.assertIsNone(self.whisper.cli())
-        self.assertFalse(self.whisper.ready())
-
-    def test_env_turns_it_off(self):
-        os.environ["TTS_MCP_AUDIOCPP_WHISPER"] = "0"
-        write_model(self.root / "models")
         self.assertFalse(self.whisper.ready())
 
     def test_partial_model_is_not_ready(self):
@@ -193,29 +187,6 @@ class AudioCppWhisperTests(unittest.TestCase):
         with self.assertRaises(AudioCppWhisperError):
             self.whisper.transcribe(np.zeros(1600), 16000)
 
-    def test_disable_stops_use_until_the_cli_changes(self):
-        write_model(self.root / "models")
-        with patch("sys.stderr"):
-            self.whisper.disable("broken")
-        self.assertFalse(self.whisper.ready())
-        self.cli.write_text(self.cli.read_text() + "\n# rebuilt\n")
-        self.assertTrue(self.whisper.ready())
-
-    def test_pipe_returns_text_and_falls_back_on_failure(self):
-        write_model(self.root / "models")
-        pipeline = MagicMock(return_value={"text": "from python"})
-        pipe = WhisperPipe(self.whisper, lambda: pipeline)
-        audio = {"array": np.zeros(1600, dtype=np.float32), "sampling_rate": 16000}
-        self.assertEqual(pipe(audio), {"text": "Xin chao. Hello there"})
-        pipeline.assert_not_called()
-        self.backend.return_value = "cpu"
-        os.environ["FAKE_FAIL_BACKEND"] = "cpu"
-        self.whisper._backend_cache.clear()
-        with patch("sys.stderr"):
-            self.assertEqual(pipe(audio), {"text": "from python"})
-        pipeline.assert_called_once_with(audio)
-        self.assertFalse(self.whisper.ready())
-
     @unittest.skipUnless(importlib.util.find_spec("tqdm"), "needs tqdm")
     def test_ensure_model_downloads_pinned_file_with_progress(self):
         events = []
@@ -257,52 +228,31 @@ class EngineRoutingTests(unittest.TestCase):
         self.whisper = MagicMock()
         self.whisper.cli.return_value = Path("audiocpp_cli")
         self.whisper.ready.return_value = True
-        patcher = patch.object(type(self.engine), "_whisper_cpp", self.whisper)
+        patcher = patch.object(self.engine, "_whisper_cpp", self.whisper)
         patcher.start()
         self.addCleanup(patcher.stop)
         hint = patch("tts_mcp.engine._detect_device_hint", return_value="cpu")
         hint.start()
         self.addCleanup(hint.stop)
-        os.environ.pop("TTS_MCP_AUDIOCPP_WHISPER", None)
 
-    def test_transcription_uses_audio_cpp_when_ready(self):
+    def test_transcription_uses_audio_cpp(self):
         self.whisper.transcribe.return_value = {
             "text": "xin chào",
             "chunks": [{"timestamp": (0.0, 1.0), "text": "xin chào"}],
         }
-        with patch.object(type(self.engine), "_asr") as asr:
-            result = self.engine.transcribe_with_timestamps((np.zeros(16000), 16000))
+        result = self.engine.transcribe_with_timestamps((np.zeros(16000), 16000))
         self.assertEqual(result["text"], "xin chào")
-        asr.assert_not_called()
 
     def test_text_without_words_becomes_one_open_ended_chunk(self):
         self.whisper.transcribe.return_value = {"text": "xin chào", "chunks": []}
         result = self.engine.transcribe_with_timestamps((np.zeros(16000), 16000))
         self.assertEqual(result["chunks"], [{"timestamp": (0.0, None), "text": "xin chào"}])
 
-    def test_cuda_keeps_python_whisper_unless_forced(self):
-        with patch("tts_mcp.engine._detect_device_hint", return_value="cuda:0"):
-            self.assertIsNone(self.engine._audio_cpp_whisper())
-            with patch.dict(os.environ, {"TTS_MCP_AUDIOCPP_WHISPER": "1"}):
-                self.assertIs(self.engine._audio_cpp_whisper(), self.whisper)
-
-    def test_reference_transcription_uses_the_audio_cpp_pipe(self):
-        model = MagicMock()
-        model._asr_pipe = None
-        used = set()
-        with patch.object(type(self.engine), "_asr") as asr:
-            self.engine._attach_asr(model, "ref.wav", None, used)
-        self.whisper.pipeline.assert_called_once()
-        self.assertIs(model._asr_pipe, self.whisper.pipeline.return_value)
-        self.assertNotIn("whisper", used)
-        asr.assert_not_called()
-
-    def test_prepare_transcription_falls_back_when_download_fails(self):
-        self.whisper.ensure_model.side_effect = OSError("offline")
-        with patch("tts_mcp.engine._log_stderr"):
-            self.assertFalse(self.engine.prepare_transcription())
-        self.whisper.ensure_model.side_effect = None
+    def test_prepare_transcription_downloads_the_model(self):
         self.assertTrue(self.engine.prepare_transcription())
+        self.whisper.ensure_model.assert_called_once()
+        self.whisper.cli.return_value = None
+        self.assertFalse(self.engine.prepare_transcription())
 
     def test_prepare_transcription_passes_cancel_through(self):
         from tts_mcp.engine import DownloadCancelled
