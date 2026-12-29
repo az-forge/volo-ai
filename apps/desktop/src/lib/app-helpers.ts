@@ -1,6 +1,12 @@
 import type { McpClientId } from "@/lib/app-types";
 import type { UiCopy } from "@/lib/i18n";
-import type { HardwareStatus, Language, ProviderStatus, VoiceProfile } from "@/lib/sidecar";
+import type {
+  HardwareStatus,
+  Language,
+  ProgressEvent,
+  ProviderStatus,
+  VoiceProfile,
+} from "@/lib/sidecar";
 
 export function providerIsReady(status: ProviderStatus | undefined): boolean {
   return Boolean(status?.model_ready && status.runtime_available && status.preprocessing_available);
@@ -30,6 +36,15 @@ export function backendLabel(backend: string, copy: UiCopy): string {
 
 export function formatMegabytes(bytes: number): string {
   return `${Math.round(bytes / 1048576).toLocaleString()} MB`;
+}
+
+/** "42%", plus "· 960 / 2,179 MB" when the download reports its size. */
+export function formatDownloadProgress(event: ProgressEvent | null | undefined): string | null {
+  if (event?.progress == null) return null;
+  const percent = `${Math.round(Math.min(1, Math.max(0, event.progress)) * 100)}%`;
+  if (event.downloaded_bytes == null || !event.total_bytes) return percent;
+  const done = Math.round(event.downloaded_bytes / 1048576).toLocaleString();
+  return `${percent} · ${done} / ${formatMegabytes(event.total_bytes)}`;
 }
 
 export function formatLogTime(timestamp: number): string {

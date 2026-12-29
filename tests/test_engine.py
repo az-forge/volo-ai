@@ -330,11 +330,47 @@ class EngineTests(unittest.TestCase):
         whisper = Mock(model_ready=Mock(return_value=False))
         self.runner.ensure_model = Mock()
         events = []
-        with patch.object(engine, "_whisper_cpp", whisper):
+        with (
+            patch.object(engine, "_whisper_cpp", whisper),
+            patch.object(self.runner, "model_ready", return_value=False),
+        ):
             engine.ensure_model(on_progress=events.append)
         self.runner.ensure_model.assert_called_once()
         whisper.ensure_model.assert_called_once()
         self.assertEqual(events[-1]["phase"], "verify")
+
+    def test_ensure_model_reports_both_downloads_as_one_bar(self):
+        from tts_mcp.engine import OMNIVOICE_GGUF_BYTES, WHISPER_GGUF_BYTES
+
+        engine = Engine()
+        total = OMNIVOICE_GGUF_BYTES + WHISPER_GGUF_BYTES
+
+        def omnivoice_download(on_progress, *_args, **_kwargs):
+            on_progress({"phase": "download", "progress": 1.0})
+
+        def whisper_download(on_progress, *_args, **_kwargs):
+            on_progress({"phase": "asr_model", "progress": 0.5})
+
+        whisper = Mock(model_ready=Mock(return_value=False), ensure_model=whisper_download)
+        events = []
+        with (
+            patch.object(engine, "_whisper_cpp", whisper),
+            patch.object(self.runner, "model_ready", return_value=False),
+            patch.object(self.runner, "ensure_model", omnivoice_download, create=True),
+        ):
+            engine.ensure_model(on_progress=events.append)
+        self.assertAlmostEqual(events[0]["progress"], OMNIVOICE_GGUF_BYTES / total)
+        self.assertEqual(events[0]["total_bytes"], total)
+        self.assertEqual(events[1]["phase"], "download")
+        self.assertEqual(
+            events[1]["downloaded_bytes"], int(OMNIVOICE_GGUF_BYTES + WHISPER_GGUF_BYTES / 2)
+        )
+
+    def test_gguf_sizes_match_the_pinned_downloads(self):
+        from tts_mcp.audiocpp_omnivoice import MODEL_BYTES
+        from tts_mcp.engine import OMNIVOICE_GGUF_BYTES
+
+        self.assertEqual(OMNIVOICE_GGUF_BYTES, MODEL_BYTES)
 
     def test_detect_device_hint_reports_the_audio_cpp_backend(self):
         with patch("tts_mcp.engine._audio_cpp_cli", return_value=None):

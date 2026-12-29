@@ -22,6 +22,7 @@ import { WorkspaceView } from "./components/views/WorkspaceView";
 import type { AppView } from "./lib/app-view";
 import {
   fileName,
+  formatDownloadProgress,
   formatDuration,
   preferredVoiceForLanguage,
   providerIsReady,
@@ -546,6 +547,15 @@ function App() {
   const omniVoiceReady = providerStatuses
     ? providerIsReady(providerStatuses.omnivoice)
     : Boolean(engineStatus?.model_ready);
+  // The first model download that is running, for the sidebar's engine card.
+  const downloadingProvider = preparingProviders[0];
+  const sidebarDownload = downloadingProvider
+    ? {
+        label: downloadingProvider === "vieneu" ? copy.providerVieNeu : copy.providerOmni,
+        progress: modelProgress[downloadingProvider]?.progress ?? null,
+        detail: formatDownloadProgress(modelProgress[downloadingProvider]),
+      }
+    : null;
   const presetVoices = engineStatus?.providers?.vieneu?.preset_voices ?? [];
 
   useEffect(() => {
@@ -1892,6 +1902,7 @@ function App() {
           modelReady,
           providerReady: providerIsReady(providerStatuses?.[provider]),
           device,
+          download: sidebarDownload,
         }}
         provider={provider}
         language={language}

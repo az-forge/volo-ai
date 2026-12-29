@@ -43,6 +43,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   backendLabel,
   buildMcpConfig,
+  formatDownloadProgress,
   formatMegabytes,
   providerIsReady,
   providerUnavailableText,
@@ -527,9 +528,16 @@ function SettingsView({
                           {isInstalling && (
                             <div className="mt-4">
                               <Progress value={Math.round((cardProgress?.progress ?? 0) * 100)} />
-                              <p className="mt-2 text-xs text-(--muted-foreground)">
-                                {cardProgress?.message ?? cardProgress?.asset ?? copy.verifyAssets}
-                              </p>
+                              <div className="mt-2 flex items-baseline justify-between gap-3 text-xs text-(--muted-foreground)">
+                                <p className="min-w-0 truncate">
+                                  {cardProgress?.message ?? cardProgress?.asset ?? copy.verifyAssets}
+                                </p>
+                                {formatDownloadProgress(cardProgress) && (
+                                  <p className="shrink-0 font-mono tabular-nums">
+                                    {formatDownloadProgress(cardProgress)}
+                                  </p>
+                                )}
+                              </div>
                             </div>
                           )}
                           {!isInstalling && cardError && (
