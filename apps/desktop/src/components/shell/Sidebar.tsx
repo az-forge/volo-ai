@@ -51,7 +51,7 @@ function Brand({ copy }: { copy: UiCopy }) {
         <p className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.18em] text-(--muted-foreground)">
           VOLO AI
         </p>
-        <p className="mt-0.5 truncate text-[13.5px] font-semibold text-(--foreground)">
+        <p className="mt-0.5 line-clamp-2 text-[13.5px] leading-tight font-semibold text-(--foreground)">
           {copy.localVoiceStudio}
         </p>
       </div>
@@ -111,7 +111,7 @@ function Sidebar({
               size="default"
               onClick={() => onNavigate(item)}
               aria-current={view === item ? "page" : undefined}
-              className="group/nav relative w-full justify-start gap-3 rounded-xl px-3 py-2.5 text-left"
+              className="group/nav relative w-full justify-start gap-3 rounded-xl px-3 py-2.5 text-left font-medium aria-[current=page]:font-semibold"
             >
               {view === item && (
                 <span
@@ -139,7 +139,7 @@ function Sidebar({
               size="default"
               onClick={() => onNavigate(item)}
               aria-current={view === item ? "page" : undefined}
-              className="group/nav relative w-full justify-start gap-3 rounded-xl px-3 py-2.5 text-left"
+              className="group/nav relative w-full justify-start gap-3 rounded-xl px-3 py-2.5 text-left font-medium aria-[current=page]:font-semibold"
             >
               {view === item && (
                 <span

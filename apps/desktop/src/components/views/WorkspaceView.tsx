@@ -166,10 +166,18 @@ function WorkspaceView({
   onExport: () => void;
 }) {
   const isOmniVoice = provider === "omnivoice";
-  const hasUnreadyProvider = Boolean(
-    providerStatuses &&
-    (!providerIsReady(providerStatuses.omnivoice) || !providerIsReady(providerStatuses.vieneu)),
-  );
+  // Name the provider the hint is about, so it is not read as the selected one.
+  const unreadyProviderLabels = providerStatuses
+    ? (
+        [
+          ["omnivoice", copy.providerOmni],
+          ["vieneu", copy.providerVieNeu],
+        ] as const
+      )
+        .filter(([id]) => !providerIsReady(providerStatuses[id]))
+        .map(([, label]) => label)
+    : [];
+  const hasUnreadyProvider = unreadyProviderLabels.length > 0;
   const visibleVoices = isOmniVoice
     ? voices.filter((voice) => voice.kind !== "vieneu_preset" || Boolean(voice.ref_audio))
     : // VieNeu preset profiles duplicate the preset entries listed above them.
@@ -560,7 +568,7 @@ function WorkspaceView({
               </div>
               {hasUnreadyProvider && (
                 <p className="mt-1.5 text-[11px] leading-4 text-(--muted-foreground)">
-                  {copy.providerNotReadyHint}
+                  {unreadyProviderLabels.join(", ")}: {copy.providerNotReadyHint}
                 </p>
               )}
             </div>

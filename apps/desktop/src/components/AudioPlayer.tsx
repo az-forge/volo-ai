@@ -530,11 +530,10 @@ export function InlineAudioPreview({
     <div className="inline-flex items-center gap-2">
       <audio ref={audioRef} src={src} preload="none" />
       <Button
-        variant={isPlaying ? "default" : "outline"}
-        size="xs"
+        variant={isPlaying ? "default" : "secondary"}
+        size="sm"
         onClick={toggle}
         aria-label={isPlaying ? pauseLabel : (label ?? "Preview")}
-        className="font-mono"
       >
         {isPlaying ? (
           <>

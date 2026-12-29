@@ -271,8 +271,8 @@ function VoiceProfilesView({
             {isLoading && <LoaderCircle className="size-4 animate-spin text-(--accent)" />}
           </CardHeader>
           <CardContent>
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-              <div className="relative min-w-0 flex-1">
+            <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <div className="relative w-full">
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-(--muted-foreground)"
                   aria-hidden="true"
@@ -296,7 +296,7 @@ function VoiceProfilesView({
               >
                 {(
                   [
-                    ["all", copy.all],
+                    ["all", copy.allTypes],
                     ["clone", copy.cloneVoice],
                     ["design", copy.designVoice],
                     ["vieneu_preset", copy.vieneuPresetProfile],
@@ -318,7 +318,7 @@ function VoiceProfilesView({
               >
                 {(
                   [
-                    ["all", copy.all],
+                    ["all", copy.allLanguages],
                     ["en", copy.english],
                     ["vi", copy.vietnamese],
                   ] as const
@@ -471,7 +471,7 @@ function VoiceProfilesView({
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="ml-auto flex items-center gap-2">
                             {voice.ref_audio && (
                               <InlineAudioPreview
                                 audioPath={voice.ref_audio}
@@ -536,7 +536,7 @@ function VoiceProfilesView({
                     <ToggleGroupItem
                       key={kind}
                       value={kind}
-                      className="h-auto min-h-9 min-w-0 px-1.5 py-1.5 text-center text-xs leading-tight whitespace-normal"
+                      className="h-auto min-h-9 min-w-0 px-1.5 py-1.5 text-center text-xs leading-tight whitespace-normal text-balance"
                     >
                       {kind === "design"
                         ? copy.designVoice
