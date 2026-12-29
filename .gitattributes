@@ -1,0 +1,2 @@
+# audio.cpp patches must keep LF endings for git apply on Windows.
+patches/**/*.patch -text

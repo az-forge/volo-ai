@@ -72,8 +72,8 @@ the Python worker as a Tauri sidecar and stores model/audio data locally.
   strict `vX.Y.Z` tag matches all three desktop version fields and that the
   tagged commit has non-empty `release.md`, then builds macOS ARM64, Windows
   x64, and Linux x64 packages. Intel macOS is not an official desktop release
-  target. Linux packages use CPU-only PyTorch; a separate job builds a
-  version-matched CUDA sidecar and publishes it as a checksummed manifest and
+  target. Linux packages run audio.cpp on the CPU; a separate job builds
+  audio.cpp with CUDA into a version-matched CUDA sidecar and publishes it as a checksummed manifest and
   split payload assets. The publisher also stages `latest.json`, `install.sh`,
   `install.ps1`, and a macOS `.app.tar.gz` for the curl installers, verifies
   installer targets and runtime assets, and publishes a GitHub Release with the
@@ -187,17 +187,31 @@ aborts a synthesis still waiting for its provider lock; a render already in the
 model call cannot be interrupted, so the client restarts the sidecar when it
 does not settle within a short grace period. Cancellation is refused while a
 model download, seed import, runtime install, or transcription is running, and
-the restart also stops the local API server. `Engine` serializes OmniVoice generation,
-Whisper transcription, and clone-prompt creation behind one class-level
-`_inference_lock`, and VieNeu renders behind the provider's synthesis lock,
-because concurrent MPS work
-aborts the process; a render requested during a transcription waits for it.
-OmniVoice loads without Whisper, in fp16 on CUDA and MPS and fp32 on CPU; `Engine._asr` loads Whisper on its own for
-transcription, or for a clone reference with no transcript, and shares that
-pipeline with OmniVoice. A daemon thread releases each model after
-`TTS_MCP_IDLE_UNLOAD_SECONDS` idle seconds (default 300, `0` keeps them
-loaded), never while a model call is running or queued, then empties the
-CUDA/MPS cache; the next request loads it again. Runtime downloads emit progress and support
+the restart also stops the local API server. There is no PyTorch: OmniVoice
+runs in a warm `audiocpp_server` (`AudioCppOmniVoice` in
+`src/tts_mcp/audiocpp_omnivoice.py`) from the pinned Q8_0 GGUF
+(`audio-cpp/audio.cpp-gguf`, `OmniVoice-GGUF/omnivoice-q8_0.gguf`, 1.35 GB
+under `models/omnivoice-gguf/`), and Whisper runs as one `audiocpp_cli`
+process per transcription (`AudioCppWhisper`). `Engine.ensure_model` fetches
+both GGUFs; `model_status` is ready when both are present. The backend is the
+GPU the bundled build advertises in `--version` (`metal` on macOS, `cuda` in
+the NVIDIA add-on, else `cpu`); a GPU that fails moves that model to the CPU
+for the session. `Engine` renders one request at a time behind
+`_inference_lock`, and VieNeu renders behind the provider's synthesis lock.
+Saved clone voices stay `prompt.pt` files in OmniVoice's own torch.save
+format: `omnivoice_prompt.py` reads them with a restricted unpickler and
+hands the tokens to audio.cpp through `reference_tokens_file`; new voices are
+encoded by audio.cpp (`export_reference_tokens_file`, patch 0002) and written
+back in the same format. A reference with no transcript is cut to 15 s at a
+pause when longer than 20 s, as OmniVoice did, then transcribed by Whisper.
+Text normalization uses OmniVoice's helpers copied into `omnivoice_text.py`.
+The OmniVoice server stops after the idle time chosen in Settings (1, 5, 15
+or 30 minutes or never, kept in `localStorage` as
+`volo-ai.idle-unload-seconds` and sent with the `set_idle_unload` request
+whenever `status.idle_unload_seconds` differs), else
+`TTS_MCP_IDLE_UNLOAD_SECONDS` (default 300, `0` keeps it loaded), never
+while a request is running; the next request starts it again. Runtime
+downloads emit progress and support
 cancellation. Startup checks the exact app version and performs a CUDA health
 check; a stale or unusable runtime leaves CPU synthesis available.
 The React UI also checks GitHub's latest stable release at startup without
@@ -331,7 +345,7 @@ through `curl --progress-bar` when the download size is known, and
 before the checksum. `curl` downloads
 are not quarantined, so macOS does not show Gatekeeper's unidentified-developer
 prompt.
-Linux installers bundle CPU-only PyTorch; the optional CUDA sidecar downloads
+Linux installers run audio.cpp on the CPU; the optional CUDA sidecar downloads
 from the same versioned release and is installed below app data after a user
 action. `yt-dlp` is a packaged runtime dependency for video transcription;
 downloaded media stays in temporary storage outside app data and is removed
@@ -376,8 +390,7 @@ synthesis target remains `volo-ai.synthesis-language`.
 - `scripts/build_sidecar.py`
 - `scripts/package_cuda_runtime.py`
 - `scripts/smoke_sidecar.py`
-- `requirements-linux-cpu.txt`
-- `requirements-linux-cuda.txt`
+- `scripts/bundle_cuda_libraries.py`
 - `docs/desktop-development.md`
 - `apps/desktop/package.json`
 - `apps/desktop/vite.config.ts`

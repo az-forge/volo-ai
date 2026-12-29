@@ -5,7 +5,6 @@ Uses MCP SDK v2 (MCPServer, formerly FastMCP).
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 from functools import lru_cache, wraps
 from pathlib import Path
@@ -78,11 +77,13 @@ def _reject_vieneu_config(vieneu_config: dict[str, Any] | None) -> None:
 @tool()
 def status() -> dict[str, Any]:
     """Report model readiness and runtime requirements for each provider."""
-    omnivoice = get_engine().model_status()
-    runtime_available = importlib.util.find_spec("omnivoice") is not None
+    engine = get_engine()
+    omnivoice = engine.model_status()
+    runtime_available = engine.runtime_available()
     model_ready = bool(omnivoice["ready"])
     unavailable_reason = (
-        "OmniVoice package is unavailable in this environment"
+        "audio.cpp with OmniVoice was not found; set TTS_MCP_AUDIOCPP_PATH to a "
+        "patched audiocpp_cli built with the omnivoice and crisperwhisper models"
         if not runtime_available
         else (
             "OmniVoice model assets are not ready; "

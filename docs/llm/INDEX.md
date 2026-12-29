@@ -124,8 +124,8 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
   `127.0.0.1:8765`; it reuses the MCP tools and app data and stops with the
   desktop sidecar. See the [API reference](../desktop-local-api.md) for routes
   and the no-token trust boundary.
-- [x] Desktop NVIDIA runtime and diagnostics — Linux x64 uses CPU PyTorch by
-  default; when the sidecar reports the platform supported, Settings shows an
+- [x] Desktop NVIDIA runtime and diagnostics — Linux x64 runs audio.cpp on the
+  CPU by default; when the sidecar reports the platform supported, Settings shows an
   NVIDIA section where the user explicitly installs, updates, or removes a
   version-matched NVIDIA sidecar; failed GPU checks fall back to CPU. Logs is
   available during first-run setup before providers are ready and exports
@@ -170,7 +170,6 @@ in the architecture overview but do not yet have dedicated wiki feature pages:
 - `apps/web/lib/changelog.ts`
 - `apps/web/test/changelog.test.mjs`
 - `scripts/package_cuda_runtime.py`
-- `requirements-linux-cpu.txt`
-- `requirements-linux-cuda.txt`
+- `scripts/bundle_cuda_libraries.py`
 - `apps/desktop/package.json`
 - `docs/desktop-local-api.md`

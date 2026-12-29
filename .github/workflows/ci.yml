@@ -61,11 +61,9 @@ jobs:
         run: |
           # Model runtimes are lazy imports; unit tests only need these dependencies.
           python -m pip install --editable . --no-deps
-          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-            -c requirements-linux-cpu.txt \
-            'mcp==2.3.0' 'numpy>=1.24.0' 'soundfile>=0.12.0' \
-            'huggingface_hub>=0.30.0' 'yt-dlp>=2026.8.19' 'packaging' \
-            'torch==2.10.0+cpu'
+          python -m pip install \
+            'mcp==2.3.0' 'numpy>=1.24.0' 'soundfile>=0.12.0' 'pydub>=0.25.1' \
+            'huggingface_hub>=0.30.0' 'yt-dlp>=2026.8.19' 'packaging'
 
       - name: Run Python tests and compile check
         run: |
@@ -123,20 +121,28 @@ jobs:
       - name: Install Windows build dependencies
         run: choco install ffmpeg --no-progress --yes
 
-      - name: Check out audio.cpp v0.9.0
-        run: git clone --depth 1 --branch v0.9.0 https://github.com/0xShug0/audio.cpp.git audio.cpp
+      - name: Check out audio.cpp v0.9.9 with Volo AI's patches
+        shell: bash
+        run: |
+          git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
+          for patch in patches/audiocpp/*.patch; do
+            git -C audio.cpp apply "$GITHUB_WORKSPACE/$patch"
+          done
 
-      - name: Build audio.cpp CLI
+      - name: Build audio.cpp CLI and server
         shell: pwsh
         run: |
-          & .\audio.cpp\scripts\build_windows.ps1 `
-            -Preset windows-cpu-release `
-            -ModelSet custom `
-            -Models "vieneu_v3_turbo" `
-            -Target audiocpp_cli `
-            -CpuArch baseline
-          if ($LASTEXITCODE -ne 0) {
-            throw "audio.cpp build failed with exit code $LASTEXITCODE"
+          foreach ($target in @("audiocpp_cli", "audiocpp_server")) {
+            & .\audio.cpp\scripts\build_windows.ps1 `
+              -Preset windows-cpu-release `
+              -ModelSet custom `
+              -Models "vieneu_v3_turbo,crisperwhisper,omnivoice" `
+              -Target $target `
+              -CpuArch baseline `
+              -DeploymentBuild
+            if ($LASTEXITCODE -ne 0) {
+              throw "audio.cpp $target build failed with exit code $LASTEXITCODE"
+            }
           }
 
       - name: Install Python desktop dependencies
@@ -165,7 +171,12 @@ jobs:
             throw "Real ffmpeg.exe not found under $env:ChocolateyInstall\lib\ffmpeg\tools; the chocolatey\bin ShimGen launcher cannot be bundled"
           }
           Write-Host "Bundling FFmpeg from $ffmpeg"
-          python scripts\build_sidecar.py --ffmpeg "$ffmpeg" --audiocpp "$audiocppCli" --target $env:TARGET_TRIPLE
+          $audiocppServer = Get-ChildItem -Path audio.cpp\build -Recurse -File -Filter audiocpp_server.exe |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $audiocppServer) {
+            throw "audio.cpp did not produce audiocpp_server.exe"
+          }
+          python scripts\build_sidecar.py --ffmpeg "$ffmpeg" --audiocpp "$audiocppCli" --audiocpp-server "$audiocppServer" --target $env:TARGET_TRIPLE
           if ($LASTEXITCODE -ne 0) { throw "Sidecar packaging failed" }
 
       - name: Smoke-test the packaged sidecar

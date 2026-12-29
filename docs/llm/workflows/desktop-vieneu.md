@@ -268,7 +268,7 @@ missing or invalid WAV, and every other platform and non-Metal CLI stays on
 #### Scenario: macOS package builds a Metal-capable CLI
 
 - GIVEN the macOS local build or release job runs
-- WHEN it compiles the pinned audio.cpp v0.9.0 CLI
+- WHEN it compiles the pinned audio.cpp v0.9.9 CLI
 - THEN it sets `ENGINE_ENABLE_METAL=ON` and `GGML_METAL_EMBED_LIBRARY=ON` so
   the binary reports `backends: cpu,metal` and needs no external shader file
   or Xcode Metal toolchain
@@ -387,15 +387,10 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
    ready. The synthesis workspace is available when the selected provider
    reports model, runtime, and preprocessing readiness; Transcribe is available
    when OmniVoice is ready. Status also reports each
-   provider's compute backend — OmniVoice's detected device and the backend
-   VieNeu selects for its current CLI (`metal` on a Metal-capable macOS CLI,
+   provider's compute backend — the GPU backend the bundled audio.cpp CLI
+   advertises in `--version` (`metal` on macOS, `cuda` in the NVIDIA add-on,
    `cpu` otherwise and after a successful CPU fallback) — plus best-effort
-   engine peak RSS and GPU memory once a model is loaded, without triggering
-   a model load. On Windows the packaged
-   sidecar installs PyPI's CPU-only torch, whose `torch/version.py` stamp
-   records no CUDA build, so `status` reports `cpu` from that stamp without
-   importing torch; other platforms and uncertain builds fall back to exact
-   `_detect_device()` detection. MCP provider behavior
+   engine peak RSS, without triggering a model load. MCP provider behavior
    is documented in the [MCP voice library](mcp-voice-library.md).
 2. The setup screen lists the needed provider first and marks the other as
    optional. Each provider has its own download action, size, progress, and
@@ -419,7 +414,18 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
    VieNeu behind the provider's synthesis lock. A `cancel` request aborts a
    synthesis that is still waiting for its provider lock and answers
    `cancelled`; a render that already holds the lock completes uninterrupted.
-   The provider phonemizes text and invokes `audiocpp_cli` with its `tts` task.
+   The provider phonemizes text and, when an `audiocpp_server` executable sits
+   beside the CLI (`audiocpp-server-<target>` in desktop builds,
+   `TTS_MCP_AUDIOCPP_SERVER_PATH` to override, `TTS_MCP_AUDIOCPP_SERVER=0` to
+   turn it off), sends the request to that warm server on `127.0.0.1` so the
+   model stays loaded between renders (`audiocpp_server.AudioCppServer`). The
+   server stops after the same idle time as the other models (Settings, else
+   `TTS_MCP_IDLE_UNLOAD_SECONDS`) and with the
+   sidecar (a shell watchdog on macOS and Linux, a kill-on-close job object on
+   Windows). If the server fails to start or returns an error, that render
+   falls back to the CLI and the server stays off until its binary or the
+   model file changes. Otherwise the provider invokes `audiocpp_cli` with its
+   `tts` task.
    On macOS it prefers `--backend metal` when the CLI's `--version` `backends:`
    line lists Metal, and retries once with `--backend cpu` when the Metal
    render fails or leaves a missing or invalid WAV; other platforms and
@@ -469,8 +475,9 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
   both. Complete provider assets are skipped by each provider's readiness check.
 - Reference files are normalized by FFmpeg to mono, 48 kHz PCM WAV in a
   temporary directory. The temporary file is removed after the CLI call.
-- Each VieNeu synthesis starts the bundled or configured `audiocpp_cli`,
-  preferring its Metal backend on macOS with one CPU retry.
+- Each VieNeu synthesis uses the warm `audiocpp_server` when it is bundled,
+  and otherwise starts the bundled or configured `audiocpp_cli`, preferring
+  its Metal backend on macOS with one CPU retry.
   The desktop release stages the native binary beside the Python sidecar. The
   frozen sidecar restores pre-launch library-path environment values at
   startup so spawned helpers such as FFmpeg and `audiocpp_cli` resolve their
@@ -574,10 +581,8 @@ Evidence: `src/tts_mcp/desktop_vieneu.py`, `src/tts_mcp/desktop.py`, `tests/test
   inside the isolated data dir, and complete PCM WAV validation.
 - `tests/test_cli.py` covers terminal command behavior and VieNeu preset
   profile labels.
-- `tests/test_engine.py` covers the OmniVoice device hint behind `status`: a
-  Windows torch package whose `version.py` stamp records no CUDA build
-  reports `cpu` without importing torch, while CUDA-stamped, uncertain, and
-  non-Windows installs defer to `_detect_device()`.
+- `tests/test_engine.py` covers the OmniVoice device hint behind `status`,
+  which reports the audio.cpp build's backend, or `cpu` without a CLI.
 
 ## Related
 

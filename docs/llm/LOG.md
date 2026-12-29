@@ -1,3 +1,50 @@
+## 2026-12-29
+
+Source state at read time: branch `perf/53-omnivoice-audiocpp`
+
+- Page: `architecture/overview.md`
+  Sources:
+  - `src/tts_mcp/engine.py`
+  - `src/tts_mcp/audiocpp_omnivoice.py`
+  - `src/tts_mcp/omnivoice_prompt.py`
+  - `src/tts_mcp/omnivoice_text.py`
+  - `patches/audiocpp/0002-omnivoice-reference-tokens.patch`
+  - `patches/audiocpp/0003-omnivoice-pad-fade-options.patch`
+  - `.github/workflows/release.yml`
+  - `scripts/bundle_cuda_libraries.py`
+- Page: `workflows/desktop-video-transcription.md`
+  Sources:
+  - `src/tts_mcp/audiocpp_whisper.py`
+  - `src/tts_mcp/engine.py`
+- Page: `INDEX.md`, `workflows/desktop-runtime-diagnostics.md`
+  Sources:
+  - `.github/workflows/release.yml`
+  - `scripts/bundle_cuda_libraries.py`
+
+## 2026-12-28
+
+Source state at read time: branch `feat/51-idle-unload-setting`
+
+- Page: `architecture/overview.md`
+  Sources:
+  - `src/tts_mcp/engine.py`
+  - `src/tts_mcp/desktop.py`
+  - `apps/desktop/src/lib/idleUnload.ts`
+  - `apps/desktop/src/components/views/SettingsView.tsx`
+
+## 2026-12-28
+
+Source state at read time: branch `perf/49-whisper-audiocpp`
+
+- Page: `workflows/desktop-video-transcription.md`
+  Sources:
+  - `src/tts_mcp/audiocpp_whisper.py`
+  - `src/tts_mcp/engine.py`
+  - `src/tts_mcp/transcribe.py`
+  - `patches/audiocpp/0001-crisperwhisper-detect-language.patch`
+  - `tests/test_audiocpp_whisper.py`
+  - `apps/desktop/src/lib/transcribe.ts`
+
 ## 2026-11-28
 
 Source state at read time: working tree (uncommitted)

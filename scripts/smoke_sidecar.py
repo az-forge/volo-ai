@@ -144,6 +144,42 @@ def _check_bundled_audiocpp(sidecar_dir: Path) -> int:
         )
         return 1
     print(f"bundled audio.cpp CLI: {audiocpp.name}")
+    try:
+        loaders = subprocess.run(
+            [str(audiocpp), "--list-loaders"], capture_output=True, text=True, timeout=60
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"smoke_sidecar: bundled audio.cpp CLI cannot list loaders: {exc}", file=sys.stderr)
+        return 1
+    # OmniVoice and Whisper run only through these loaders; a build without
+    # one cannot speak or transcribe at all.
+    for family, label in (("crisperwhisper", "Whisper"), ("omnivoice", "OmniVoice")):
+        if not any(
+            line.strip().startswith(f"{family}:") for line in loaders.stdout.splitlines()
+        ):
+            print(
+                f"smoke_sidecar: bundled audio.cpp CLI has no {family} ({label}) loader",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"bundled audio.cpp {label} loader: {family}")
+    server = audiocpp.with_name(audiocpp.name.replace("audiocpp-cli-", "audiocpp-server-", 1))
+    if server.is_file():
+        try:
+            check = subprocess.run(
+                [str(server), "--help"], capture_output=True, text=True, timeout=60
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            print(f"smoke_sidecar: bundled audio.cpp server failed to launch: {exc}", file=sys.stderr)
+            return 1
+        if check.returncode != 0:
+            detail = check.stderr.strip() or check.stdout.strip()
+            print(
+                f"smoke_sidecar: bundled audio.cpp server failed to launch: {detail}",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"bundled audio.cpp server: {server.name}")
     return 0
 
 
@@ -151,10 +187,10 @@ IMPORT_CHECK_TIMEOUT = 300.0
 
 
 def _check_imports(executable: Path, data_dir: str) -> int:
-    """Import OmniVoice and Whisper in the frozen sidecar, without any model.
+    """Import the OmniVoice and Whisper code in the frozen sidecar, without any model.
 
     The protocol checks below only drive VieNeu, so a bundle that cannot import
-    OmniVoice (0.3.0 missed kernels' data file) would otherwise ship.
+    that code (0.3.0 missed a package data file) would otherwise ship.
     """
     env = dict(os.environ, TTS_MCP_DATA_DIR=data_dir)
     started = time.perf_counter()
@@ -369,6 +405,21 @@ def main() -> int:
                 if problem is not None:
                     return fail(f"{problem} ({audio_path})")
                 print(f"synthesize reply in {time.perf_counter() - step:.3f}s")
+                if any(sidecar_dir.glob("audiocpp-server-*")):
+                    # A bundled server must actually serve the render; the CLI
+                    # fallback would hide a broken server build.
+                    stderr_file.flush()
+                    log = stderr_log.read_text(encoding="utf-8", errors="replace")
+                    if "audio.cpp server unavailable" in log:
+                        return fail("the bundled audio.cpp server did not serve the render")
+                    step = time.perf_counter()
+                    synth_request["id"] = "4"
+                    proc.stdin.write(json.dumps(synth_request, ensure_ascii=False) + "\n")
+                    proc.stdin.flush()
+                    reply = _read_reply(lines, deadline, request_id="4")
+                    if reply is None or reply.get("ok") is not True:
+                        return fail(f"expected an ok warm synthesize reply, got {reply!r}")
+                    print(f"warm synthesize reply in {time.perf_counter() - step:.3f}s")
 
             step = time.perf_counter()
             proc.stdin.close()

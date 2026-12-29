@@ -1,0 +1,176 @@
+From 4154ef46f8b6296e0ed674f832012a1126c057db Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 01:46:37 +0000
+Subject: [PATCH] omnivoice: save and reuse encoded reference audio tokens
+
+Adds two request options so a caller can keep a cloned voice without
+encoding its reference audio again:
+
+- export_reference_tokens_file (with export_reference_only) writes the
+  encoded reference tokens and RMS after encoding.
+- reference_tokens_file (with reference_rms) reads them back in place of
+  reference audio.
+---
+ model_specs/omnivoice.json       | 25 ++++++++++
+ src/models/omnivoice/session.cpp | 81 ++++++++++++++++++++++++++++++++
+ 2 files changed, 106 insertions(+)
+
+diff --git a/model_specs/omnivoice.json b/model_specs/omnivoice.json
+index baad063..8b61d44 100644
+--- a/model_specs/omnivoice.json
++++ b/model_specs/omnivoice.json
+@@ -38,6 +38,31 @@
+         "description": "Transcript for speaker reference audio used in voice cloning.",
+         "required": false
+       },
++      {
++        "name": "reference_tokens_file",
++        "type": "string",
++        "description": "Binary file of saved reference audio tokens (int32 codebooks, int32 frames, then frame-major int32 ids) used instead of reference audio.",
++        "required": false
++      },
++      {
++        "name": "reference_rms",
++        "type": "float",
++        "description": "Reference loudness saved with reference_tokens_file; 0 leaves output loudness unchanged.",
++        "required": false,
++        "min": 0
++      },
++      {
++        "name": "export_reference_tokens_file",
++        "type": "string",
++        "description": "Write the encoded reference audio tokens to this file (reference_tokens_file layout followed by float32 reference RMS).",
++        "required": false
++      },
++      {
++        "name": "export_reference_only",
++        "type": "bool",
++        "description": "With export_reference_tokens_file, stop after writing the tokens and return a short silence.",
++        "required": false
++      },
+       {
+         "name": "instruct",
+         "type": "string",
+diff --git a/src/models/omnivoice/session.cpp b/src/models/omnivoice/session.cpp
+index 466f22c..3a195bf 100644
+--- a/src/models/omnivoice/session.cpp
++++ b/src/models/omnivoice/session.cpp
+@@ -11,6 +11,7 @@
+ #include <cmath>
+ #include <cstdint>
+ #include <cstring>
++#include <fstream>
+ #include <optional>
+ #include <random>
+ #include <sstream>
+@@ -280,6 +281,8 @@ std::string generator_rknn_impl_from_options(const runtime::SessionOptions & opt
+     return exec_plan.at("generator").impl;
+ }
+ 
++void write_reference_tokens_file(const std::string & path, const OmniVoiceAudioTokens & tokens);
++
+ }  // namespace
+ 
+ OmniVoiceSession::OmniVoiceSession(
+@@ -426,6 +429,21 @@ runtime::TaskResult OmniVoiceSession::run(const runtime::TaskRequest & request)
+         omni_request.reference_audio_tokens = std::move(reference_tokens);
+         omni_request.reference_audio.reset();
+         reference_encode_ms = engine::debug::elapsed_ms(encode_start, encode_end);
++        const auto merged_options = merged_request_options(request);
++        if (const auto export_path = runtime::find_option(merged_options, {"export_reference_tokens_file"})) {
++            // Lets a caller save a voice: encode the reference once, store the
++            // tokens, and reuse them later through reference_tokens_file.
++            write_reference_tokens_file(*export_path, *omni_request.reference_audio_tokens);
++            const auto only = runtime::find_option(merged_options, {"export_reference_only"});
++            if (only.has_value() && runtime::parse_bool_option(*only, "export_reference_only")) {
++                runtime::AudioBuffer silence;
++                silence.sample_rate = 24000;
++                silence.channels = 1;
++                silence.samples.assign(240, 0.0F);
++                task_result.audio_output = std::move(silence);
++                return task_result;
++            }
++        }
+         const auto & tokenizer_stats = audio_tokenizer_.last_stats();
+         encoder_graph_rebuilt = tokenizer_stats.encoder_graph_rebuilt;
+         if (mem_saver_) {
+@@ -901,6 +919,59 @@ runtime::TaskResult OmniVoiceSession::finalize() {
+     return finish_stream();
+ }
+ 
++namespace {
++
++// Reads reference audio tokens saved earlier (for example from upstream
++// OmniVoice's VoiceClonePrompt): little-endian int32 codebooks, int32
++// frames, then frames * codebooks int32 token ids in frame-major order.
++OmniVoiceAudioTokens read_reference_tokens_file(const std::string & path) {
++    std::ifstream in(path, std::ios::binary);
++    if (!in) {
++        throw std::runtime_error("OmniVoice cannot open reference_tokens_file: " + path);
++    }
++    int32_t header[2] = {0, 0};
++    in.read(reinterpret_cast<char *>(header), sizeof(header));
++    if (!in || header[0] <= 0 || header[1] <= 0 || header[0] > 64 || header[1] > 100000) {
++        throw std::runtime_error("OmniVoice reference_tokens_file has an invalid header: " + path);
++    }
++    OmniVoiceAudioTokens tokens;
++    tokens.codebooks = header[0];
++    tokens.frames = header[1];
++    tokens.token_ids.resize(static_cast<size_t>(tokens.codebooks * tokens.frames));
++    in.read(reinterpret_cast<char *>(tokens.token_ids.data()),
++        static_cast<std::streamsize>(tokens.token_ids.size() * sizeof(int32_t)));
++    if (!in) {
++        throw std::runtime_error("OmniVoice reference_tokens_file is truncated: " + path);
++    }
++    return tokens;
++}
++
++void write_reference_tokens_file(const std::string & path, const OmniVoiceAudioTokens & tokens) {
++    if (tokens.codebooks <= 0 || tokens.frames <= 0 ||
++        static_cast<int64_t>(tokens.token_ids.size()) != tokens.codebooks * tokens.frames) {
++        throw std::runtime_error("OmniVoice reference tokens have an invalid shape");
++    }
++    std::ofstream out(path, std::ios::binary | std::ios::trunc);
++    if (!out) {
++        throw std::runtime_error("OmniVoice cannot write export_reference_tokens_file: " + path);
++    }
++    // Same layout read_reference_tokens_file reads, then the reference RMS.
++    const int32_t header[2] = {
++        static_cast<int32_t>(tokens.codebooks),
++        static_cast<int32_t>(tokens.frames),
++    };
++    out.write(reinterpret_cast<const char *>(header), sizeof(header));
++    out.write(reinterpret_cast<const char *>(tokens.token_ids.data()),
++        static_cast<std::streamsize>(tokens.token_ids.size() * sizeof(int32_t)));
++    const float rms = tokens.reference_rms;
++    out.write(reinterpret_cast<const char *>(&rms), sizeof(rms));
++    if (!out) {
++        throw std::runtime_error("OmniVoice failed to write export_reference_tokens_file: " + path);
++    }
++}
++
++}  // namespace
++
+ OmniVoiceRequest OmniVoiceSession::make_request(const runtime::TaskRequest & request) const {
+     if (!request.text_input.has_value() && !session_defaults_.text.has_value()) {
+         throw std::runtime_error("OmniVoice run() requires text_input");
+@@ -922,6 +993,16 @@ OmniVoiceRequest OmniVoiceSession::make_request(const runtime::TaskRequest & req
+     if (const auto reference_text = resolve_reference_text(request); reference_text.has_value()) {
+         out.reference_text = *reference_text;
+     }
++    if (const auto tokens_file = runtime::find_option(merged_options, {"reference_tokens_file"})) {
++        // Saved tokens replace reference audio, so a stored voice is reused
++        // exactly without encoding the reference again.
++        auto tokens = read_reference_tokens_file(*tokens_file);
++        const auto rms = runtime::parse_float_option(merged_options, {"reference_rms"});
++        tokens.reference_rms = rms.value_or(0.0F);
++        out.reference_rms = tokens.reference_rms;
++        out.reference_audio_tokens = std::move(tokens);
++        out.reference_audio.reset();
++    }
+     if (const auto instruct = resolve_instruct(request); instruct.has_value()) {
+         out.instruct = *instruct;
+     }
+-- 
+2.43.0
+

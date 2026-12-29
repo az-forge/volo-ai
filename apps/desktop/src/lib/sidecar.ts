@@ -108,6 +108,7 @@ export type StatusResult = {
   nvidia_runtime?: NvidiaRuntimeStatus;
   diagnostics?: DiagnosticEvent[];
   diagnostics_complete?: boolean;
+  idle_unload_seconds?: number;
   resources?: {
     peak_rss_bytes: number | null;
     gpu_memory_bytes: number | null;
@@ -456,6 +457,10 @@ export class SidecarClient {
   async cancelNvidiaRuntime(): Promise<void> {
     if (!this.activeRuntimeInstallId) return;
     await this.request({ type: "cancel", request_id: this.activeRuntimeInstallId });
+  }
+
+  async setIdleUnload(seconds: number): Promise<{ idle_unload_seconds: number }> {
+    return this.request<{ idle_unload_seconds: number }>({ type: "set_idle_unload", seconds });
   }
 
   async apiStatus(): Promise<LocalApiState> {

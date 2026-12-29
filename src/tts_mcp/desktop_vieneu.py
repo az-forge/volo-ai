@@ -21,10 +21,12 @@ from typing import TYPE_CHECKING, Any, Callable
 if TYPE_CHECKING:
     import numpy as np
 
+from tts_mcp.audiocpp_server import AudioCppServer, AudioCppServerError
 from tts_mcp.convert import save_audio
 from tts_mcp.engine import (
     DownloadCancelled,
     _acquire_lock_cancelable,
+    _idle_unload_seconds,
     validate_language,
 )
 
@@ -176,6 +178,27 @@ def _read_embedding(path: Path) -> list[float] | None:
     return values
 
 
+def audio_cpp_cli_path() -> Path | None:
+    """Return the bundled or configured audio.cpp CLI, or None."""
+    configured = os.environ.get("TTS_MCP_AUDIOCPP_PATH")
+    target = _target_triple() if getattr(sys, "frozen", False) else None
+    if configured:
+        candidate = Path(configured).expanduser()
+        if candidate.is_file() or target is None:
+            return candidate
+    if target:
+        suffix = ".exe" if target.endswith("windows-msvc") else ""
+        binary = Path(sys.executable).resolve().with_name(f"audiocpp-cli-{target}{suffix}")
+        if binary.is_file():
+            return binary
+        tauri_binary = binary.with_name(f"audiocpp-cli{suffix}")
+        return tauri_binary if tauri_binary.is_file() else binary
+    for candidate in _installed_app_audio_cpp_candidates():
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 class VieNeuProvider:
     """Download the pinned VieNeu assets and synthesize through audio.cpp."""
 
@@ -187,6 +210,9 @@ class VieNeuProvider:
         self._speaker_encoder: Any = None
         self._probe_cache: dict[tuple, Any] = {}
         self._cpu_fallback_key: tuple | None = None
+        self._server: AudioCppServer | None = None
+        self._server_key: tuple | None = None
+        self._server_disabled_key: tuple | None = None
 
     def _cached_probe(self, key: tuple, probe: Callable[[], Any]) -> Any:
         """Memoize an expensive probe until the files behind it change."""
@@ -211,23 +237,83 @@ class VieNeuProvider:
         return self.root / ENCODER_FILE
 
     def _audio_cpp_path(self) -> Path | None:
-        configured = os.environ.get("TTS_MCP_AUDIOCPP_PATH")
-        target = _target_triple() if getattr(sys, "frozen", False) else None
+        return audio_cpp_cli_path()
+
+    @staticmethod
+    def _audio_cpp_server_path(cli: Path) -> Path | None:
+        """Return the audio.cpp server shipped beside the CLI, if any.
+
+        TTS_MCP_AUDIOCPP_SERVER=0 turns the warm server off; the CLI is then
+        used for every render, as before.
+        """
+        if os.environ.get("TTS_MCP_AUDIOCPP_SERVER", "").strip() == "0":
+            return None
+        configured = os.environ.get("TTS_MCP_AUDIOCPP_SERVER_PATH")
         if configured:
             candidate = Path(configured).expanduser()
-            if candidate.is_file() or target is None:
-                return candidate
-        if target:
-            suffix = ".exe" if target.endswith("windows-msvc") else ""
-            binary = Path(sys.executable).resolve().with_name(f"audiocpp-cli-{target}{suffix}")
-            if binary.is_file():
-                return binary
-            tauri_binary = binary.with_name(f"audiocpp-cli{suffix}")
-            return tauri_binary if tauri_binary.is_file() else binary
-        for candidate in _installed_app_audio_cpp_candidates():
-            if candidate.is_file():
-                return candidate
+            return candidate if candidate.is_file() else None
+        for cli_name, server_name in (
+            ("audiocpp-cli", "audiocpp-server"),
+            ("audiocpp_cli", "audiocpp_server"),
+        ):
+            if cli.name.startswith(cli_name):
+                candidate = cli.with_name(server_name + cli.name[len(cli_name):])
+                return candidate if candidate.is_file() else None
         return None
+
+    def _warm_server(self, cli: Path) -> AudioCppServer | None:
+        """Return the warm audio.cpp server for this model, creating it lazily."""
+        binary = self._audio_cpp_server_path(cli)
+        if binary is None:
+            return None
+        backend = self._cli_backend(cli)
+        key = (_file_key(binary), _file_key(self.model_path), backend)
+        if key == self._server_disabled_key:
+            return None
+        if self._server is not None and self._server_key == key:
+            return self._server
+        self.stop_server()
+        self._server = AudioCppServer(
+            binary,
+            {
+                "id": "vieneu",
+                "family": "vieneu_v3_turbo",
+                "path": str(self.model_path.resolve()),
+                "task": "tts",
+                "mode": "offline",
+            },
+            backend,
+            idle_seconds=_idle_unload_seconds,
+            log_path=self.data_dir / "audiocpp-server.log",
+        )
+        self._server_key = key
+        return self._server
+
+    def stop_server(self) -> None:
+        """Stop the warm server; the next render starts it again."""
+        server, self._server = self._server, None
+        self._server_key = None
+        if server is not None:
+            server.stop()
+
+    @staticmethod
+    def _server_payload(
+        phonemes: str, voice_args: list[str], vieneu_config: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Translate the CLI voice arguments into a server speech request."""
+        payload: dict[str, Any] = {"input": phonemes, "response_format": "wav"}
+        options: dict[str, Any] = {}
+        args = iter(voice_args)
+        for arg in args:
+            if arg == "--voice-ref":
+                payload["voice_ref"] = next(args)
+            elif arg == "--request-option":
+                key, _, value = next(args).partition("=")
+                options[key] = value
+        options.update(vieneu_config)
+        if options:
+            payload["options"] = options
+        return payload
 
     def _runtime_status(self) -> tuple[bool, str | None]:
         binary = self._audio_cpp_path()
@@ -255,7 +341,11 @@ class VieNeuProvider:
 
     @staticmethod
     def _detect_backend(binary: Path) -> str:
-        """Return "metal" when the CLI advertises it in --version, else "cpu"."""
+        """Return the GPU backend the CLI advertises in --version, else "cpu".
+
+        A build has at most one GPU backend: Metal on macOS, CUDA in the
+        NVIDIA add-on.
+        """
         try:
             result = subprocess.run(
                 [str(binary), "--version"],
@@ -272,12 +362,15 @@ class VieNeuProvider:
         for line in (result.stdout or "").splitlines():
             if line.strip().startswith("backends:"):
                 backends = {item.strip() for item in line.partition(":")[2].split(",")}
-                return "metal" if "metal" in backends else "cpu"
+                for gpu in ("cuda", "metal"):
+                    if gpu in backends:
+                        return gpu
+                return "cpu"
         return "cpu"
 
     def _cli_backend(self, binary: Path | None) -> str:
         """Return the preferred audio.cpp backend for the current binary."""
-        if sys.platform != "darwin" or binary is None:
+        if binary is None:
             return "cpu"
         key = _file_key(binary)
         if key == self._cpu_fallback_key:
@@ -762,51 +855,90 @@ class VieNeuProvider:
                     serialized = str(value).lower() if isinstance(value, bool) else str(value)
                     config_args.extend(("--request-option", f"{key}={serialized}"))
                 binary_key = _file_key(binary)
-                backends = (
-                    ("metal", "cpu")
-                    if self._cli_backend(binary) == "metal"
-                    else ("cpu",)
-                )
+                preferred = self._cli_backend(binary)
+                backends = (preferred, "cpu") if preferred != "cpu" else ("cpu",)
                 import soundfile as sf
 
-                for index, backend in enumerate(backends):
-                    if index:
-                        native_output.unlink(missing_ok=True)
-                    command = [
-                        str(binary),
-                        *voice_args[:2],
-                        "--family",
-                        "vieneu_v3_turbo",
-                        "--model",
-                        str(self.model_path),
-                        "--backend",
-                        backend,
-                        "--text",
-                        phonemes,
-                        *voice_args[2:],
-                        *config_args,
-                        "--out",
-                        str(native_output),
-                    ]
+                served = False
+                server = self._warm_server(binary)
+                while server is not None:
                     try:
-                        subprocess.run(command, capture_output=True, text=True, check=True)
-                        if not native_output.is_file():
-                            raise RuntimeError("audio.cpp did not produce an output WAV")
+                        native_output.write_bytes(
+                            server.request(
+                                "/v1/audio/speech",
+                                self._server_payload(phonemes, voice_args, vieneu_config),
+                            )
+                        )
                         info = sf.info(str(native_output))
                         if info.frames <= 0 or info.samplerate != 48000:
                             raise RuntimeError(
-                                "audio.cpp produced an unreadable or non-48 kHz WAV"
+                                "audio.cpp server produced an unreadable or non-48 kHz WAV"
                             )
                         audio, sample_rate = sf.read(
                             str(native_output), dtype="float32", always_2d=True
                         )
-                    except (OSError, subprocess.SubprocessError, RuntimeError):
-                        if index + 1 == len(backends):
-                            raise
-                    else:
+                        served = True
                         break
-                if index:
-                    self._cpu_fallback_key = binary_key
+                    except (AudioCppServerError, OSError, RuntimeError) as exc:
+                        native_output.unlink(missing_ok=True)
+                        failed_key = self._server_key
+                        self.stop_server()
+                        if server.backend != "cpu":
+                            # A GPU backend that crashes (Metal on some Macs)
+                            # still leaves the CPU; stay there for this binary.
+                            print(
+                                f"[tts-mcp] audio.cpp server failed on {server.backend}, "
+                                f"using CPU: {exc}",
+                                file=sys.stderr,
+                            )
+                            self._cpu_fallback_key = binary_key
+                            backends = ("cpu",)
+                            server = self._warm_server(binary)
+                            continue
+                        # The CLI below still renders this request; skip the
+                        # server until its binary or the model changes.
+                        self._server_disabled_key = failed_key
+                        print(f"[tts-mcp] audio.cpp server unavailable: {exc}", file=sys.stderr)
+                        break
+                if not served:
+                    for index, backend in enumerate(backends):
+                        if index:
+                            native_output.unlink(missing_ok=True)
+                        command = [
+                            str(binary),
+                            *voice_args[:2],
+                            "--family",
+                            "vieneu_v3_turbo",
+                            "--model",
+                            str(self.model_path),
+                            "--backend",
+                            backend,
+                            "--text",
+                            phonemes,
+                            *voice_args[2:],
+                            *config_args,
+                            "--out",
+                            str(native_output),
+                        ]
+                        try:
+                            subprocess.run(command, capture_output=True, text=True, check=True)
+                            if not native_output.is_file():
+                                raise RuntimeError("audio.cpp did not produce an output WAV")
+                            info = sf.info(str(native_output))
+                            if info.frames <= 0 or info.samplerate != 48000:
+                                raise RuntimeError(
+                                    "audio.cpp produced an unreadable or non-48 kHz WAV"
+                                )
+                            audio, sample_rate = sf.read(
+                                str(native_output), dtype="float32", always_2d=True
+                            )
+                        except (OSError, subprocess.SubprocessError, RuntimeError):
+                            if index + 1 == len(backends):
+                                raise
+                        else:
+                            break
+                    if index:
+                        self._cpu_fallback_key = binary_key
                 import numpy as np
 
                 save_audio(

@@ -196,8 +196,13 @@ jobs:
         if: matrix.os == 'windows'
         run: choco install ffmpeg --no-progress --yes
 
-      - name: Check out audio.cpp v0.9.0
-        run: git clone --depth 1 --branch v0.9.0 https://github.com/0xShug0/audio.cpp.git audio.cpp
+      - name: Check out audio.cpp v0.9.9 with Volo AI's patches
+        shell: bash
+        run: |
+          git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
+          for patch in patches/audiocpp/*.patch; do
+            git -C audio.cpp apply "$GITHUB_WORKSPACE/$patch"
+          done
 
       - name: Build audio.cpp CLI on macOS
         if: matrix.os == 'macos'
@@ -214,12 +219,13 @@ jobs:
             -DENGINE_ENABLE_OPENMP=OFF
             -DGGML_OPENMP=OFF
             -DAUDIOCPP_MODEL_SET=custom
-            -DAUDIOCPP_MODELS=vieneu_v3_turbo
+            -DAUDIOCPP_MODELS=vieneu_v3_turbo,crisperwhisper,omnivoice
+            -DAUDIOCPP_DEPLOYMENT_BUILD=ON
           )
           cmake -S audio.cpp -B audio.cpp/build/macos-metal-release "${cmake_args[@]}"
           cmake --build audio.cpp/build/macos-metal-release \
             --parallel "$(sysctl -n hw.logicalcpu)" \
-            --target audiocpp_cli
+            --target audiocpp_cli audiocpp_server
 
       - name: Build audio.cpp CLI on Linux
         if: matrix.os == 'linux'
@@ -229,22 +235,27 @@ jobs:
           scripts/build_linux.sh \
             --backend cpu \
             --model-set custom \
-            --models vieneu_v3_turbo \
+            --models vieneu_v3_turbo,crisperwhisper,omnivoice \
             --target audiocpp_cli \
-            --native-cpu OFF
+            --target audiocpp_server \
+            --native-cpu OFF \
+            --deployment-build
 
       - name: Build audio.cpp CLI on Windows
         if: matrix.os == 'windows'
         shell: pwsh
         run: |
-          & .\audio.cpp\scripts\build_windows.ps1 `
-            -Preset windows-cpu-release `
-            -ModelSet custom `
-            -Models "vieneu_v3_turbo" `
-            -Target audiocpp_cli `
-            -CpuArch baseline
-          if ($LASTEXITCODE -ne 0) {
-            throw "audio.cpp build failed with exit code $LASTEXITCODE"
+          foreach ($target in @("audiocpp_cli", "audiocpp_server")) {
+            & .\audio.cpp\scripts\build_windows.ps1 `
+              -Preset windows-cpu-release `
+              -ModelSet custom `
+              -Models "vieneu_v3_turbo,crisperwhisper,omnivoice" `
+              -Target $target `
+              -CpuArch baseline `
+              -DeploymentBuild
+            if ($LASTEXITCODE -ne 0) {
+              throw "audio.cpp $target build failed with exit code $LASTEXITCODE"
+            }
           }
 
       - name: Install Python desktop dependencies
@@ -253,24 +264,11 @@ jobs:
           python -m pip install -e '.[mp3,desktop-vieneu]'
           python -m pip install -r requirements-build.txt
 
-      - name: Install CPU-only Linux Python dependencies
+      - name: Install Linux Python dependencies
         if: matrix.os == 'linux'
         run: |
-          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-            -c requirements-linux-cpu.txt \
-            'torch==2.10.0+cpu' 'torchaudio==2.10.0+cpu'
-          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-            -c requirements-linux-cpu.txt \
-            -e '.[mp3,desktop-vieneu]'
+          python -m pip install -e '.[mp3,desktop-vieneu]'
           python -m pip install -r requirements-build.txt
-          python - <<'PY'
-          import torch
-          import torchaudio
-
-          assert torch.version.cuda is None, f"Expected CPU torch, got {torch.version.cuda}"
-          assert "+cpu" in torch.__version__ and "+cpu" in torchaudio.__version__
-          print(f"Verified CPU-only runtime: torch={torch.__version__}, torchaudio={torchaudio.__version__}")
-          PY
 
       - name: Install Python desktop dependencies on Windows
         if: matrix.os == 'windows'
@@ -301,9 +299,15 @@ jobs:
             echo "audio.cpp did not produce audiocpp_cli" >&2
             exit 1
           fi
+          audiocpp_server="$(find audio.cpp/build -type f -name audiocpp_server -print -quit)"
+          if [[ -z "$audiocpp_server" ]]; then
+            echo "audio.cpp did not produce audiocpp_server" >&2
+            exit 1
+          fi
           python scripts/build_sidecar.py \
             --ffmpeg "$(command -v ffmpeg)" \
             --audiocpp "$audiocpp_cli" \
+            --audiocpp-server "$audiocpp_server" \
             --target "$TARGET_TRIPLE"
 
       - name: Smoke-test the packaged sidecar on macOS and Linux
@@ -327,7 +331,12 @@ jobs:
             throw "Real ffmpeg.exe not found under $env:ChocolateyInstall\lib\ffmpeg\tools; the chocolatey\bin ShimGen launcher cannot be bundled"
           }
           Write-Host "Bundling FFmpeg from $ffmpeg"
-          python scripts\build_sidecar.py --ffmpeg "$ffmpeg" --audiocpp "$audiocppCli" --target $env:TARGET_TRIPLE
+          $audiocppServer = Get-ChildItem -Path audio.cpp\build -Recurse -File -Filter audiocpp_server.exe |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $audiocppServer) {
+            throw "audio.cpp did not produce audiocpp_server.exe"
+          }
+          python scripts\build_sidecar.py --ffmpeg "$ffmpeg" --audiocpp "$audiocppCli" --audiocpp-server "$audiocppServer" --target $env:TARGET_TRIPLE
           if ($LASTEXITCODE -ne 0) { throw "Sidecar packaging failed" }
 
       - name: Smoke-test the packaged sidecar on Windows
@@ -528,33 +537,76 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes ffmpeg patchelf
+          sudo apt-get install --yes build-essential cmake ffmpeg patchelf
 
-      - name: Install CUDA Python dependencies
+      - name: Install the CUDA toolkit
         run: |
-          python -m pip install --extra-index-url https://download.pytorch.org/whl/cu128 \
-            -c requirements-linux-cuda.txt \
-            'torch==2.10.0+cu128' 'torchaudio==2.10.0+cu128'
-          python -m pip install --extra-index-url https://download.pytorch.org/whl/cu128 \
-            -c requirements-linux-cuda.txt \
-            -e '.[mp3,desktop-vieneu]'
-          python -m pip install -r requirements-build.txt
-          python - <<'PY'
-          import torch
-          import torchaudio
+          # NVIDIA's own Ubuntu repository. The runner has no GPU; nvcc only
+          # compiles the kernels, and the libraries below ship with the add-on.
+          wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install --yes cuda-nvcc-12-8 cuda-cudart-dev-12-8 libcublas-dev-12-8 libcufft-dev-12-8 cuda-driver-dev-12-8
+          echo "/usr/local/cuda-12.8/bin" >> "$GITHUB_PATH"
+          echo "CUDAToolkit_ROOT=/usr/local/cuda-12.8" >> "$GITHUB_ENV"
 
-          assert torch.version.cuda is not None, "Expected a CUDA-enabled torch build"
-          assert "+cu128" in torch.__version__ and "+cu128" in torchaudio.__version__
-          print(f"Verified CUDA runtime: torch={torch.__version__}, torchaudio={torchaudio.__version__}")
-          PY
+      - name: Check out audio.cpp v0.9.9 with Volo AI's patches
+        shell: bash
+        run: |
+          git clone --depth 1 --branch v0.9.9 https://github.com/0xShug0/audio.cpp.git audio.cpp
+          for patch in patches/audiocpp/*.patch; do
+            git -C audio.cpp apply "$GITHUB_WORKSPACE/$patch"
+          done
+
+      - name: Build audio.cpp CLI and server with CUDA
+        shell: bash
+        working-directory: audio.cpp
+        run: |
+          nvcc --version
+          scripts/build_linux.sh \
+            --backend cuda \
+            --model-set custom \
+            --models vieneu_v3_turbo,crisperwhisper,omnivoice \
+            --target audiocpp_cli \
+            --target audiocpp_server \
+            --native-cpu OFF \
+            --deployment-build
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -e '.[mp3,desktop-vieneu]'
+          python -m pip install -r requirements-build.txt
 
       - name: Build CUDA sidecar
         run: |
+          audiocpp_cli="$(find audio.cpp/build -type f -name audiocpp_cli -print -quit)"
+          audiocpp_server="$(find audio.cpp/build -type f -name audiocpp_server -print -quit)"
+          test -n "$audiocpp_cli" && test -n "$audiocpp_server"
+          # The runner has no NVIDIA driver; the toolkit's stub libcuda lets the
+          # binary start so its backends can be checked. The stub is not shipped.
+          mkdir -p "$RUNNER_TEMP/cuda-stub"
+          ln -sf /usr/local/cuda-12.8/lib64/stubs/libcuda.so "$RUNNER_TEMP/cuda-stub/libcuda.so.1"
+          if version="$(LD_LIBRARY_PATH="$RUNNER_TEMP/cuda-stub" "$audiocpp_cli" --version)"; then
+            echo "$version"
+            echo "$version" | grep -E '^backends:.*cuda'
+          else
+            echo "The CLI did not start with the stub driver; checking its CUDA link instead"
+            ldd "$audiocpp_cli" | grep -E 'libcudart|libcublas'
+          fi
           python scripts/build_sidecar.py \
             --ffmpeg "$(command -v ffmpeg)" \
+            --audiocpp "$audiocpp_cli" \
+            --audiocpp-server "$audiocpp_server" \
             --target x86_64-unknown-linux-gnu \
             --sidecar-name tts-sidecar-cuda \
             --output-dir build/cuda-runtime
+
+      - name: Bundle the CUDA libraries audio.cpp needs
+        run: |
+          # Copy the CUDA runtime and cuBLAS beside the binaries and point the
+          # binaries at them; libcuda.so.1 comes from the user's NVIDIA driver.
+          dest=build/cuda-runtime/tts-sidecar-cuda
+          python scripts/bundle_cuda_libraries.py "$dest" /usr/local/cuda-12.8
 
       - name: Split and validate the CUDA sidecar
         run: |

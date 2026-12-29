@@ -116,12 +116,22 @@ installation that shares this directory before opening the upgraded library;
 older binaries reject newer schema versions.
 
 `TTS_MCP_AUDIOCPP_PATH` points the MCP process to the `audiocpp_cli`
-executable required by VieNeu; a Metal-capable CLI uses Metal on macOS and
-runs on CPU otherwise. When it is unset, the server uses the CLI bundled with
+executable that runs every model (OmniVoice, Whisper and VieNeu); there is no
+PyTorch path. The CLI must be audio.cpp v0.9.9 with the patches in
+`patches/audiocpp/`, built with the `vieneu_v3_turbo,crisperwhisper,omnivoice`
+models (see docs/desktop-development.md). A Metal or CUDA build uses its GPU
+and falls back to the CPU when the GPU fails. When it is unset, the server uses the CLI bundled with
 an installed Volo AI app (`~/Applications` or `/Applications` on macOS,
 `%LOCALAPPDATA%` or `%ProgramFiles%` on Windows, the `.deb`/`.rpm` install
 under `/usr/lib` on Linux), then `audiocpp_cli` on `PATH`. The Linux AppImage
-has no fixed path, so set the variable there. Set `TTS_MCP_FFMPEG_PATH` when FFmpeg is not on
+has no fixed path, so set the variable there. When an `audiocpp_server` (or
+`audiocpp-server-<target>`) executable sits beside that CLI, VieNeu keeps the
+model loaded in it between requests; set `TTS_MCP_AUDIOCPP_SERVER=0` to always
+use the CLI. The same CLI also transcribes with Whisper, detecting the
+spoken language, after a one-time download of its model (about 1 GB);
+OmniVoice runs in a warm `audiocpp_server` from a Q8_0 GGUF (about 1.35 GB,
+downloaded once) and reads saved voices (`prompt.pt`) as they are. Set
+`TTS_MCP_FFMPEG_PATH` when FFmpeg is not on
 `PATH`; VieNeu needs it for reference-audio cloning, and MP3 export also needs
 FFmpeg.
 
@@ -316,8 +326,9 @@ the `TAURI_SIGNING_PRIVATE_KEY` repository secret, plus
 matching public key in `plugins.updater.pubkey` of
 `apps/desktop/src-tauri/tauri.conf.json`. The release stops early when the key
 is missing, its password is wrong, or it does not match the public key.
-Linux installers use CPU-only PyTorch. Users can install the matching optional
-NVIDIA runtime from Settings; it requires internet and a compatible NVIDIA GPU
+Linux installers run audio.cpp on the CPU. Users can install the matching
+optional NVIDIA runtime from Settings, which carries an audio.cpp build with
+CUDA and its CUDA libraries; it requires internet and a compatible NVIDIA GPU
 and driver. CPU synthesis remains available during download, and a restart
 activates or removes the runtime. If the CUDA health check fails, the app stays
 on CPU and records the reason in Logs. Diagnostic reports stay local until the
