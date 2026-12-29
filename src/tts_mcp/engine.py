@@ -494,9 +494,16 @@ def _detect_device_hint() -> str:
     cli = _audio_cpp_cli()
     if cli is None or not cli.is_file():
         return "cpu"
-    from tts_mcp.desktop_vieneu import VieNeuProvider
+    from tts_mcp.desktop_vieneu import VieNeuProvider, _file_key
 
-    return VieNeuProvider._detect_backend(cli)
+    # Status is polled; probe each CLI build once instead of on every call.
+    key = _file_key(cli)
+    if key not in _BACKEND_HINTS:
+        _BACKEND_HINTS[key] = VieNeuProvider._detect_backend(cli)
+    return _BACKEND_HINTS[key]
+
+
+_BACKEND_HINTS: dict[tuple, str] = {}
 
 
 # Set from the desktop's Settings through set_idle_unload_seconds; it wins
