@@ -1,6 +1,6 @@
 import Image from "next/image";
 import logo from "@/app/icon.png";
-import { IconArrowRight, IconDownload, IconGithub, IconHeart } from "@/components/icons";
+import { IconArrowRight, IconGithub, IconHeart, IconTerminal } from "@/components/icons";
 import { GITHUB_REPOSITORY } from "@/lib/releases";
 import { KOFI_URL } from "@/lib/seo";
 import { copy, type Locale } from "@/lib/site-copy";
@@ -66,7 +66,7 @@ export function SiteHeader({
           <a href={`/vi${pageSuffix[kind]}`} lang="vi" aria-current={locale === "vi" ? "page" : undefined}>VI</a>
         </nav>
         <a className="header-download" href={`/${locale}#downloads`} data-umami-event="download_section_click" data-umami-event-location="header">
-          <IconDownload />
+          <IconTerminal />
           {text.downloadLink}
         </a>
       </div>

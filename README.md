@@ -4,8 +4,7 @@ Local text-to-speech desktop app powered by OmniVoice. It runs on Apple
 Silicon macOS, Windows, and Linux through Tauri, with a bundled Python sidecar
 for release builds.
 
-[Đọc README bằng tiếng Việt](README.vi.md) · [Download the latest stable release
-for macOS (Apple Silicon), Windows x64, or Linux x64](https://voloai.n2q.site/).
+[Đọc README bằng tiếng Việt](README.vi.md) · [Website](https://voloai.n2q.site/)
 
 ## Install a release
 
@@ -25,8 +24,9 @@ The scripts download the latest GitHub release, verify its SHA-256 (and the
 macOS app signature), and install without Gatekeeper prompts: `Volo AI.app` in
 `~/Applications` on macOS, the AppImage plus a `volo-ai` command and desktop
 entry on Linux, and the per-user installer on Windows. Run the same command
-again to update. Manual installers remain on the
-[releases page](https://github.com/az-forge/volo-ai/releases).
+again to update. These commands are the supported way to install Volo AI:
+a macOS app downloaded by hand runs into Gatekeeper because the builds are not
+notarized.
 
 ## Current release scope
 

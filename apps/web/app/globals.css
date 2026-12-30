@@ -1892,6 +1892,57 @@ details[open] > summary .disclosure-icon {
   color: var(--accent-strong);
 }
 
+/* Download section: the one-line install commands only. */
+.install-only-commands {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 1.4rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 1rem;
+  background: var(--paper);
+}
+
+.install-only-release {
+  display: flex;
+  gap: 0.55rem;
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+.install-only-release > svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.2rem;
+}
+
+.install-only-release a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--accent-strong);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.install-only-release a:hover {
+  text-decoration: underline;
+}
+
+.install-only-release a svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+@media (max-width: 960px) {
+  .install-only-commands {
+    grid-template-columns: 1fr;
+  }
+}
+
 .quick-install {
   display: grid;
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
@@ -2084,6 +2135,10 @@ details[open] > summary .disclosure-icon {
   color: var(--muted);
   font-size: 0.98rem;
   line-height: 1.7;
+}
+
+.changelog-install {
+  margin: 1.4rem 0 0;
 }
 
 .changelog-list {
