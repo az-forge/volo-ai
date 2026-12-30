@@ -1,36 +1,24 @@
 import { notFound } from "next/navigation";
 import {
   IconAlert,
-  IconApple,
   IconArrowRight,
   IconChevronDown,
   IconClock,
-  IconDownload,
   IconExternal,
   IconGithub,
   IconInfo,
-  IconLinux,
   IconRelease,
   IconSpark,
-  IconTerminal,
-  IconWindows,
 } from "@/components/icons";
 import { HeroScene } from "@/components/hero-scene";
 import { AppShowcase } from "@/components/app-showcase";
 import { InstallCommand } from "@/components/install-command";
 import { SmartDownload, type PrimaryAsset } from "@/components/smart-download";
-import { PlatformHint } from "@/components/platform-hint";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
-import { formatBytes, getLatestRelease, GITHUB_REPOSITORY, PLATFORM_KEYS, type PlatformKey, type ReleaseAsset } from "@/lib/releases";
-import { copy, isLocale, type Locale } from "@/lib/site-copy";
+import { formatBytes, getLatestRelease, GITHUB_REPOSITORY, PLATFORM_KEYS, type PlatformKey } from "@/lib/releases";
+import { copy, isLocale } from "@/lib/site-copy";
 
 type PageProps = { params: Promise<{ locale: string }> };
-
-const platformIcons: Record<PlatformKey, typeof IconApple> = {
-  macos_arm64: IconApple,
-  windows_x64: IconWindows,
-  linux_x64: IconLinux,
-};
 
 const INSTALL_SH = `curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh | sh`;
 const INSTALL_PS1 = `irm https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.ps1 | iex`;
@@ -44,40 +32,6 @@ const PREFERRED_FORMATS: Record<PlatformKey, string[]> = {
 const workflowBars = [20, 36, 28, 58, 42, 70, 48, 82, 55, 96, 62, 76, 43, 88, 54, 72, 34, 64, 41, 80, 52, 68, 30, 48, 24, 56, 34, 66, 39, 58, 26, 44];
 
 export const runtime = "nodejs";
-
-function PlatformAssetLink({
-  asset,
-  locale,
-  downloadLabel,
-  platformName,
-  platformKey,
-}: {
-  asset: ReleaseAsset;
-  locale: Locale;
-  downloadLabel: string;
-  platformName: string;
-  platformKey: PlatformKey;
-}) {
-  return (
-    <a
-      className="asset-link"
-      href={asset.url}
-      aria-label={`${downloadLabel} ${platformName}: ${asset.name}`}
-      data-umami-event="download"
-      data-umami-event-platform={platformKey}
-      data-umami-event-format={asset.format}
-    >
-      <span className="asset-format">{asset.format.slice(1).toUpperCase()}</span>
-      <span className="asset-description">
-        <span className="asset-name">{asset.name}</span>
-        <span className="asset-size">{formatBytes(asset.size, locale)}</span>
-      </span>
-      <span className="asset-action">
-        {downloadLabel} <IconDownload />
-      </span>
-    </a>
-  );
-}
 
 export default async function LocaleHomePage({ params }: PageProps) {
   const { locale: requestedLocale } = await params;
@@ -263,155 +217,50 @@ export default async function LocaleHomePage({ params }: PageProps) {
                 <h2 id="downloads-title">{text.downloadsTitle}</h2>
                 <p className="downloads-intro">{text.downloadsIntro}</p>
               </div>
-              <span className="platform-count"><b>03</b> {text.platformCount}</span>
             </div>
 
-            <div className={`release-banner release-${release.kind}`} aria-live="polite">
-              {release.kind === "available" ? (
-                <>
-                  <div className="release-mark" aria-hidden="true"><IconRelease /></div>
-                  <div className="release-copy">
-                    <p className="release-label">{text.latestRelease}</p>
-                    <h3>{release.tag}</h3>
-                    <p>{text.publishedOn} <time dateTime={release.publishedAt}>{releaseDate}</time></p>
-                  </div>
-                  <a className="release-notes" href={release.notesUrl} data-umami-event="release_notes_click">{text.releaseNotes}<IconExternal /></a>
-                </>
-              ) : (
-                <>
-                  <div className="release-mark" aria-hidden="true">
-                    {release.kind === "no-release" ? <IconClock /> : <IconAlert />}
-                  </div>
-                  <div className="release-copy">
-                    <p className="release-label">{text.downloadsEyebrow}</p>
-                    <h3>{release.kind === "no-release" ? text.noReleaseTitle : text.unavailableTitle}</h3>
-                    <p>{release.kind === "no-release" ? text.noReleaseBody : text.unavailableBody}</p>
-                  </div>
-                  <a className="release-notes" href={`https://github.com/${GITHUB_REPOSITORY}/releases`}>
-                    {text.releasesLink}<IconExternal />
-                  </a>
-                </>
-              )}
-            </div>
-
-            <PlatformHint />
-            <div className="platform-list grid">
-              {PLATFORM_KEYS.map((key) => {
-                const PlatformIcon = platformIcons[key];
-                const assets = release.kind === "available" ? release.platforms[key] : [];
-                const platform = text.platforms[key];
-                const emptyMessage = release.kind === "no-release"
-                  ? text.noBuildYet
-                  : release.kind === "available"
-                    ? text.missingBuild
-                    : text.unableToCheck;
-
-                return (
-                  <article className="platform-row" key={key} data-platform={key}>
-                    <div className="platform-main">
-                      <div className="platform-heading">
-                        <span className="platform-marker" aria-hidden="true">
-                          <PlatformIcon />
-                        </span>
-                        <div className="platform-copy">
-                          <h3>{platform.name}</h3>
-                          <p>{platform.architecture}</p>
-                          <span className="platform-recommended">{text.recommendedPlatform}</span>
-                        </div>
-                      </div>
-                      <div className="platform-assets grid">
-                        {assets.length > 0 ? assets.map((asset) => (
-                          <PlatformAssetLink
-                            key={asset.name}
-                            asset={asset}
-                            locale={locale}
-                            downloadLabel={text.downloadFile}
-                            platformName={platform.name}
-                            platformKey={key}
-                          />
-                        )) : <p className="platform-unavailable">{emptyMessage}</p>}
-                      </div>
-                    </div>
-
-                    {key === "macos_arm64" && (
-                      <div className="mac-help">
-                        <p className="mac-warning"><span aria-hidden="true"><IconAlert /></span>{text.macWarning}</p>
-                        {release.kind === "available" && <p className="mac-tip"><IconTerminal />{text.macInstallTip}</p>}
-                        <details className="help-disclosure">
-                          <summary>{text.macHelpTitle}<span className="disclosure-icon" aria-hidden="true"><IconChevronDown /></span></summary>
-                          <div className="help-content">
-                            <p className="help-caution">{text.macTrustNotice}</p>
-                            <ol>
-                              <li>{text.openStepOne}</li>
-                              <li>{text.openStepTwo}</li>
-                            </ol>
-                            <a className="help-source" href="https://support.apple.com/en-ie/102445">{text.appleSafetyLink}<IconExternal /></a>
-                            <div className="damaged-note">
-                              <h4>{text.damagedTitle}</h4>
-                              <p>{text.damagedBody}</p>
-                            </div>
-                            <details className="advanced-disclosure">
-                              <summary>{text.advancedTitle}<span className="disclosure-icon" aria-hidden="true"><IconChevronDown /></span></summary>
-                              <div className="advanced-content">
-                                <p>{text.advancedReason}</p>
-                                <p className="advanced-risk">{text.advancedRisk}</p>
-                                <ol>
-                                  <li>
-                                    {text.advancedDisable}
-                                    <code>sudo spctl --master-disable</code>
-                                  </li>
-                                  <li>
-                                    {text.advancedEnable}
-                                    <code>sudo spctl --master-enable</code>
-                                  </li>
-                                  <li>
-                                    {text.advancedCheck}
-                                    <code>spctl --status</code>
-                                  </li>
-                                </ol>
-                                <p className="admin-password">{text.adminPassword}</p>
-                                <a className="help-source" href="https://help.apple.com/xcode/mac/current/en.lproj/dev9b7736b0e.html">{text.appleCommandLink}<IconExternal /></a>
-                              </div>
-                            </details>
-                          </div>
-                        </details>
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-
-            {release.kind === "available" && (
-              <section className="quick-install" aria-labelledby="quick-install-title">
-                <div className="quick-install-copy">
-                  <p className="quick-install-label">{text.quickInstallLabel}</p>
-                  <h3 id="quick-install-title">{text.quickInstallTitle}</h3>
-                  <p>{text.quickInstallBody}</p>
-                </div>
-                <div className="quick-install-commands">
+            {release.kind === "available" ? (
+              <>
+                <div className="install-only-commands">
                   <InstallCommand
-                    label={text.quickInstallUnix}
+                    label={text.installUnix}
                     command={INSTALL_SH}
                     shell="unix"
                     copyLabel={text.copyCommand}
                     copiedLabel={text.copiedCommand}
                   />
                   <InstallCommand
-                    label={text.quickInstallWindows}
+                    label={text.installWindows}
                     command={INSTALL_PS1}
                     shell="windows"
                     copyLabel={text.copyCommand}
                     copiedLabel={text.copiedCommand}
                   />
                 </div>
-              </section>
+                <p className="install-only-release">
+                  <IconRelease />
+                  <span>
+                    {text.installsRelease.replace("{tag}", release.tag)}{" "}
+                    <time dateTime={release.publishedAt}>{releaseDate}</time>.{" "}
+                    <a href={release.notesUrl} data-umami-event="release_notes_click">{text.releaseNotes}<IconExternal /></a>
+                  </span>
+                </p>
+              </>
+            ) : (
+              <div className={`release-banner release-${release.kind}`} aria-live="polite">
+                <div className="release-mark" aria-hidden="true">
+                  {release.kind === "no-release" ? <IconClock /> : <IconAlert />}
+                </div>
+                <div className="release-copy">
+                  <p className="release-label">{text.downloadsEyebrow}</p>
+                  <h3>{release.kind === "no-release" ? text.noReleaseTitle : text.unavailableTitle}</h3>
+                  <p>{release.kind === "no-release" ? text.noReleaseBody : text.unavailableBody}</p>
+                </div>
+                <a className="release-notes" href={`https://github.com/${GITHUB_REPOSITORY}/releases`}>
+                  {text.releasesLink}<IconExternal />
+                </a>
+              </div>
             )}
-
-            <div className="download-footer">
-              <span>{text.needDifferentBuild}</span>
-              <a href={`https://github.com/${GITHUB_REPOSITORY}/releases`}>{text.releasesLink}<IconExternal /></a>
-            </div>
           </div>
         </section>
 

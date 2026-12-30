@@ -5,18 +5,14 @@
 Volo AI là ứng dụng chuyển văn bản thành giọng nói chạy trực tiếp trên máy
 tính, sử dụng các mô hình OmniVoice và VieNeu.
 
-## Tải ứng dụng
+## Cài ứng dụng
 
-**[Tải Volo AI tại voloai.n2q.site](https://voloai.n2q.site/)** để chọn bộ cài
-mới nhất cho macOS (Apple Silicon), Windows x64 hoặc Linux x64. Trang web có
-giao diện tiếng Việt và liên kết tới bộ cài của bản phát hành ổn định mới
-nhất.
+Volo AI chạy trên macOS (Apple Silicon), Windows x64 và Linux x64. macOS Intel
+hiện không nằm trong danh sách nền tảng phát hành chính thức. Bản Linux dùng CPU
+mặc định; máy có GPU NVIDIA tương thích có thể tải gói tùy chọn trong
+**Settings**. Xem thêm tại [voloai.n2q.site](https://voloai.n2q.site/).
 
-macOS Intel hiện không nằm trong danh sách nền tảng phát hành chính thức. Bản
-Linux dùng CPU mặc định; máy có GPU NVIDIA tương thích có thể tải runtime tùy
-chọn trong **Settings**.
-
-Cài nhanh bằng curl. macOS (Apple Silicon) và Linux (x86_64):
+macOS (Apple Silicon) và Linux (x86_64):
 
 ```sh
 curl -fsSL https://github.com/az-forge/volo-ai/releases/latest/download/install.sh | sh
@@ -32,10 +28,12 @@ Script tải bản phát hành mới nhất, kiểm tra SHA-256 (và chữ ký �
 macOS) rồi cài mà không hiện cảnh báo Gatekeeper: `Volo AI.app` trong
 `~/Applications` trên macOS, AppImage cùng lệnh `volo-ai` và mục ứng dụng trên
 Linux, và bộ cài theo người dùng trên Windows. Chạy lại cùng lệnh để cập nhật.
+Đây là cách cài được hỗ trợ: tải tay ứng dụng macOS sẽ bị Gatekeeper chặn vì
+bản build chưa được Apple công chứng (notarize).
 
 ## Bắt đầu sử dụng
 
-1. Tải và cài ứng dụng từ trang web ở trên.
+1. Cài ứng dụng bằng lệnh ở trên.
 2. Mở Volo AI, chọn OmniVoice hoặc VieNeu và làm theo hướng dẫn để tải mô hình.
 3. Nhập nội dung, chọn giọng đọc rồi tạo âm thanh.
 4. Nghe thử và lưu kết quả dưới dạng WAV hoặc MP3.

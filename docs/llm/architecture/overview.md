@@ -122,11 +122,11 @@ the Python worker as a Tauri sidecar and stores model/audio data locally.
   the same `apps/web/app/icon.png` supplies the browser icon. The localized
   root layout loads a Ko-fi Floating Button for `n2q1910`, with the Volo
   terracotta color and localized button text.
-- The website includes localized macOS Gatekeeper guidance: an Apple-supported
-  Open Anyway path for trusted official downloads, redownload/stop advice for
-  a damaged-app warning, and a separate advanced disclosure explaining the
-  system-wide effect of temporarily disabling Gatekeeper and how to re-enable
-  and check it.
+- The homepage download section shows only the one-line install commands
+  (`install.sh` for macOS and Linux, `install.ps1` for Windows) with copy
+  buttons and the latest release's tag, date and notes link. It lists no
+  installer files and no Gatekeeper workaround, because a hand-downloaded macOS
+  app runs into Gatekeeper while the scripts install without it.
 - Provider selection is stored in `localStorage`; it defaults to OmniVoice and
   does not trigger model downloads. When OmniVoice becomes ready, `App.tsx`
   resolves the bundled `resources/seed-voices` directory and asks the sidecar to
