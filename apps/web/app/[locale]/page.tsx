@@ -1,9 +1,7 @@
 import { notFound } from "next/navigation";
 import {
-  IconAlert,
   IconArrowRight,
   IconChevronDown,
-  IconClock,
   IconExternal,
   IconGithub,
   IconInfo,
@@ -195,48 +193,36 @@ export default async function LocaleHomePage({ params }: PageProps) {
               </div>
             </div>
 
-            {release.kind === "available" ? (
-              <>
-                <div className="install-only-commands">
-                  <InstallCommand
-                    label={text.installUnix}
-                    command={INSTALL_SH}
-                    shell="unix"
-                    copyLabel={text.copyCommand}
-                    copiedLabel={text.copiedCommand}
-                  />
-                  <InstallCommand
-                    label={text.installWindows}
-                    command={INSTALL_PS1}
-                    shell="windows"
-                    copyLabel={text.copyCommand}
-                    copiedLabel={text.copiedCommand}
-                  />
-                </div>
-                <p className="install-only-release">
-                  <IconRelease />
-                  <span>
-                    {text.installsRelease.replace("{tag}", release.tag)}{" "}
-                    <time dateTime={release.publishedAt}>{releaseDate}</time>.{" "}
-                    <a href={release.notesUrl} data-umami-event="release_notes_click">{text.releaseNotes}<IconExternal /></a>
-                  </span>
-                </p>
-              </>
-            ) : (
-              <div className={`release-banner release-${release.kind}`} aria-live="polite">
-                <div className="release-mark" aria-hidden="true">
-                  {release.kind === "no-release" ? <IconClock /> : <IconAlert />}
-                </div>
-                <div className="release-copy">
-                  <p className="release-label">{text.downloadsEyebrow}</p>
-                  <h3>{release.kind === "no-release" ? text.noReleaseTitle : text.unavailableTitle}</h3>
-                  <p>{release.kind === "no-release" ? text.noReleaseBody : text.unavailableBody}</p>
-                </div>
-                <a className="release-notes" href={`https://github.com/${GITHUB_REPOSITORY}/releases`}>
-                  {text.releasesLink}<IconExternal />
-                </a>
-              </div>
-            )}
+            <div className="install-only-commands">
+              <InstallCommand
+                label={text.installUnix}
+                command={INSTALL_SH}
+                shell="unix"
+                copyLabel={text.copyCommand}
+                copiedLabel={text.copiedCommand}
+              />
+              <InstallCommand
+                label={text.installWindows}
+                command={INSTALL_PS1}
+                shell="windows"
+                copyLabel={text.copyCommand}
+                copiedLabel={text.copiedCommand}
+              />
+            </div>
+            <p className="install-only-release" aria-live="polite">
+              <IconRelease />
+              {release.kind === "available" ? (
+                <span>
+                  {text.installsRelease.replace("{tag}", release.tag)}{" "}
+                  <time dateTime={release.publishedAt}>{releaseDate}</time>.{" "}
+                  <a href={release.notesUrl} data-umami-event="release_notes_click">{text.releaseNotes}<IconExternal /></a>
+                </span>
+              ) : (
+                <span>
+                  {release.kind === "no-release" ? text.noReleaseBody : text.installsReleaseUnknown}
+                </span>
+              )}
+            </p>
           </div>
         </section>
 

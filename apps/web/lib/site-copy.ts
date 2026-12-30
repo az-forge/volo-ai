@@ -49,14 +49,10 @@ export const copy = {
     downloadsIntro:
       "Paste the command for your system into a terminal. It downloads the latest stable GitHub release, checks its SHA-256, and installs Volo AI, with no Gatekeeper warning on macOS. Run the same command again to update.",
     installsRelease: "This installs {tag}, published",
+    installsReleaseUnknown: "The latest version could not be read right now; the commands still install it.",
     releaseNotes: "Release notes",
-    noReleaseTitle: "The first stable release is not published yet.",
     noReleaseBody:
-      "There are no installers to download yet. Check GitHub Releases for updates.",
-    unavailableTitle: "Release details are unavailable right now.",
-    unavailableBody:
-      "GitHub did not return the latest release. Try again later or check GitHub Releases directly.",
-    releasesLink: "View GitHub Releases",
+      "No stable release has been published yet, so the commands have nothing to install yet.",
     homeLink: "Home",
     changelogLink: "Changelog",
     changelogMetadataTitle: "Volo AI — Changelog",
@@ -460,14 +456,10 @@ export const copy = {
     downloadsIntro:
       "Dán lệnh cho hệ điều hành của bạn vào terminal. Lệnh sẽ tải bản ổn định mới nhất trên GitHub, kiểm tra SHA-256 rồi cài Volo AI, không bị Gatekeeper cảnh báo trên macOS. Chạy lại đúng lệnh này để cập nhật.",
     installsRelease: "Lệnh này cài bản {tag}, phát hành ngày",
+    installsReleaseUnknown: "Hiện chưa đọc được tên bản mới nhất, nhưng lệnh vẫn cài đúng bản đó.",
     releaseNotes: "Ghi chú phiên bản",
-    noReleaseTitle: "Bản ổn định đầu tiên chưa được phát hành.",
     noReleaseBody:
-      "Hiện chưa có bộ cài để tải. Xem GitHub Releases để biết khi có bản mới.",
-    unavailableTitle: "Hiện chưa lấy được thông tin bản phát hành.",
-    unavailableBody:
-      "GitHub chưa trả về bản mới nhất. Hãy thử lại sau hoặc xem trực tiếp GitHub Releases.",
-    releasesLink: "Xem GitHub Releases",
+      "Chưa có bản ổn định nào được phát hành, nên lệnh chưa có gì để cài.",
     homeLink: "Trang chủ",
     changelogLink: "Nhật ký thay đổi",
     changelogMetadataTitle: "Volo AI — Nhật ký thay đổi",
