@@ -2137,6 +2137,10 @@ details[open] > summary .disclosure-icon {
   line-height: 1.7;
 }
 
+.changelog-install {
+  margin: 1.4rem 0 0;
+}
+
 .changelog-list {
   display: grid;
   gap: 0.85rem;

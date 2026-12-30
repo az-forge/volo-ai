@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { IconClock, IconDownload } from "@/components/icons";
+import { IconArrowRight, IconClock } from "@/components/icons";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { getChangelogEntries, renderChangelogMarkdown } from "@/lib/changelog";
-import { formatBytes, getReleaseForTag, PLATFORM_KEYS, type PlatformKey, type ReleaseAsset, type TagRelease } from "@/lib/releases";
-import { copy, isLocale, type Locale } from "@/lib/site-copy";
+import { copy, isLocale } from "@/lib/site-copy";
 import { pageMetadata } from "@/lib/seo";
 
 export const runtime = "nodejs";
@@ -21,55 +20,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return pageMetadata(locale, "/changelog", localeCopy.changelogMetadataTitle, localeCopy.changelogMetadataDescription);
 }
 
-function hasAssets(release: TagRelease): release is TagRelease & { kind: "available" } {
-  return release.kind === "available" && PLATFORM_KEYS.some((key) => release.platforms[key].length > 0);
-}
-
-function ChangelogDownloads({
-  release,
-  locale,
-  platformNames,
-  unavailableLabel,
-  downloadsLabel,
-}: {
-  release: TagRelease;
-  locale: Locale;
-  platformNames: Record<PlatformKey, { name: string }>;
-  unavailableLabel: string;
-  downloadsLabel: string;
-}) {
-  if (!hasAssets(release)) {
-    return <p className="changelog-download-status">{unavailableLabel}</p>;
-  }
-
-  return (
-    <div className="changelog-downloads" role="group" aria-label={downloadsLabel}>
-      {PLATFORM_KEYS.map((key: PlatformKey) => {
-        const assets: ReleaseAsset[] = release.platforms[key];
-        if (assets.length === 0) return null;
-
-        return (
-          <div className="changelog-download-group" key={key}>
-            <span className="changelog-download-platform">{platformNames[key].name}</span>
-            {assets.map((asset) => (
-              <a
-                className="changelog-download-link"
-                key={asset.name}
-                href={asset.url}
-                aria-label={`${downloadsLabel} ${platformNames[key].name}: ${asset.name}`}
-              >
-                <span className="changelog-download-name">{asset.name}</span>
-                <span className="changelog-download-size">{formatBytes(asset.size, locale)}</span>
-                <IconDownload />
-              </a>
-            ))}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 export default async function ChangelogPage({ params }: PageProps) {
   const { locale: requestedLocale } = await params;
   if (!isLocale(requestedLocale)) notFound();
@@ -77,7 +27,6 @@ export default async function ChangelogPage({ params }: PageProps) {
   const locale = requestedLocale;
   const text = copy[locale];
   const entries = await getChangelogEntries();
-  const downloads = await Promise.all(entries.map((entry) => getReleaseForTag(entry.tag)));
 
   return (
     <>
@@ -96,11 +45,16 @@ export default async function ChangelogPage({ params }: PageProps) {
               <em>{text.changelogAccent}</em>
             </h1>
             <p className="changelog-intro">{text.changelogIntro}</p>
+            <p className="changelog-install">
+              <a className="button button-secondary" href={`/${locale}#downloads`} data-umami-event="download_section_click" data-umami-event-location="changelog">
+                {text.heroAction} <IconArrowRight />
+              </a>
+            </p>
           </div>
 
           {entries.length > 0 ? (
             <ol className="changelog-list">
-              {entries.map((entry, index) => (
+              {entries.map((entry) => (
                 <li key={entry.tag} id={entry.tag}>
                   <article className="changelog-entry">
                     <div className="changelog-entry-head">
@@ -114,13 +68,6 @@ export default async function ChangelogPage({ params }: PageProps) {
                         dangerouslySetInnerHTML={{ __html: renderChangelogMarkdown(entry.body) }}
                       />
                     )}
-                    <ChangelogDownloads
-                      release={downloads[index]}
-                      locale={locale}
-                      platformNames={text.platforms}
-                      unavailableLabel={text.changelogDownloadUnavailable}
-                      downloadsLabel={text.downloadsEyebrow}
-                    />
                   </article>
                 </li>
               ))}

@@ -5,14 +5,14 @@ export const copy = {
       "Create speech from text on your own computer with Volo AI. Download the desktop app for macOS, Windows, and Linux.",
     navigation: "Main navigation",
     aboutLink: "Why Volo",
-    downloadLink: "Downloads",
+    downloadLink: "Install",
     languageLabel: "Language",
     heroEyebrow: "A LOCAL TEXT-TO-SPEECH STUDIO",
     heroTitle: "Your words,",
     heroAccent: "spoken naturally.",
     heroBody:
       "Turn text into speech on your desktop with Volo AI. Your text and generated audio stay on your device.",
-    heroAction: "Find your download",
+    heroAction: "Install Volo AI",
     sourceAction: "Explore on GitHub",
     heroFootnote:
       "Model files download during setup. After that, speech generation runs locally.",
@@ -61,16 +61,14 @@ export const copy = {
     changelogLink: "Changelog",
     changelogMetadataTitle: "Volo AI — Changelog",
     changelogMetadataDescription:
-      "Every stable Volo AI release, with notes and direct installer downloads for each version.",
+      "Every stable Volo AI release, with its notes. Install the latest version with one command.",
     changelogEyebrow: "RELEASE HISTORY",
     changelogTitle: "Every stable release,",
     changelogAccent: "on the record.",
     changelogIntro:
-      "Release notes from the project changelog, with direct installer downloads for each version.",
+      "Release notes from the project changelog. The install commands on the home page always install the latest version.",
     changelogEmptyTitle: "No stable release has been published yet.",
     changelogEmptyBody: "Published releases will appear here.",
-    changelogDownloadUnavailable:
-      "No verified installer is available for this version.",
     featuresLink: "Features",
     featuresCta: "See all features",
     featuresMetadataTitle: "Volo AI — Features",
@@ -216,8 +214,6 @@ export const copy = {
     },
     footerText: "A local voice studio for your desktop.",
     footerNote: "Built for macOS, Windows, and Linux.",
-    heroDownloadFor: "Download for {os}",
-    heroOtherSystems: "Other systems",
     stats: [
       {
         "value": "Local",
@@ -405,7 +401,7 @@ export const copy = {
       }
     ],
     ctaTitle: "Ready to hear your first take?",
-    ctaBody: "Download Volo AI for macOS, Windows, or Linux. Setup downloads the models once, then everything runs on your machine.",
+    ctaBody: "Install Volo AI on macOS, Windows, or Linux with one command. Setup downloads the models once, then everything runs on your machine.",
     skipLink: "Skip to main content",
     installUnix: "macOS or Linux · Terminal",
     installWindows: "Windows · PowerShell",
@@ -420,14 +416,14 @@ export const copy = {
       "Tạo giọng nói từ văn bản ngay trên máy tính với Volo AI. Tải ứng dụng cho macOS, Windows và Linux.",
     navigation: "Điều hướng chính",
     aboutLink: "Về Volo AI",
-    downloadLink: "Tải ứng dụng",
+    downloadLink: "Cài đặt",
     languageLabel: "Ngôn ngữ",
     heroEyebrow: "CÔNG CỤ CHUYỂN VĂN BẢN THÀNH GIỌNG NÓI CỤC BỘ",
     heroTitle: "Biến câu chữ",
     heroAccent: "thành giọng nói.",
     heroBody:
       "Chuyển văn bản thành giọng nói ngay trên máy tính với Volo AI. Văn bản và âm thanh tạo ra được lưu trên thiết bị của bạn.",
-    heroAction: "Chọn bản tải xuống",
+    heroAction: "Cài Volo AI",
     sourceAction: "Xem trên GitHub",
     heroFootnote:
       "Ứng dụng tải các tệp mô hình trong lần thiết lập đầu tiên. Sau đó, việc tạo giọng nói chạy cục bộ.",
@@ -476,16 +472,14 @@ export const copy = {
     changelogLink: "Nhật ký thay đổi",
     changelogMetadataTitle: "Volo AI — Nhật ký thay đổi",
     changelogMetadataDescription:
-      "Mọi bản phát hành ổn định của Volo AI, kèm ghi chú và liên kết tải trực tiếp bộ cài cho từng phiên bản.",
+      "Mọi bản phát hành ổn định của Volo AI, kèm ghi chú. Cài bản mới nhất bằng một lệnh.",
     changelogEyebrow: "LỊCH SỬ PHÁT HÀNH",
     changelogTitle: "Mọi bản ổn định,",
     changelogAccent: "đều được ghi lại.",
     changelogIntro:
-      "Ghi chú phát hành từ tệp nhật ký thay đổi của dự án, kèm liên kết tải trực tiếp bộ cài cho từng phiên bản.",
+      "Ghi chú phát hành từ tệp nhật ký thay đổi của dự án. Lệnh cài ở trang chủ luôn cài bản mới nhất.",
     changelogEmptyTitle: "Chưa có bản ổn định nào được phát hành.",
     changelogEmptyBody: "Các bản phát hành sẽ xuất hiện tại đây.",
-    changelogDownloadUnavailable:
-      "Chưa có bộ cài đã xác minh cho phiên bản này.",
     featuresLink: "Tính năng",
     featuresCta: "Xem tất cả tính năng",
     featuresMetadataTitle: "Volo AI — Tính năng",
@@ -631,8 +625,6 @@ export const copy = {
     },
     footerText: "Phòng thu giọng nói cục bộ trên máy tính.",
     footerNote: "Dành cho macOS, Windows và Linux.",
-    heroDownloadFor: "Tải cho {os}",
-    heroOtherSystems: "Hệ điều hành khác",
     stats: [
       {
         "value": "Cục bộ",
@@ -820,7 +812,7 @@ export const copy = {
       }
     ],
     ctaTitle: "Sẵn sàng nghe bản đầu tiên?",
-    ctaBody: "Tải Volo AI cho macOS, Windows hoặc Linux. Lần thiết lập đầu sẽ tải mô hình, sau đó mọi thứ chạy trên máy bạn.",
+    ctaBody: "Cài Volo AI trên macOS, Windows hoặc Linux bằng một lệnh. Lần thiết lập đầu sẽ tải mô hình, sau đó mọi thứ chạy trên máy bạn.",
     skipLink: "Chuyển đến nội dung chính",
     installUnix: "macOS hoặc Linux · Terminal",
     installWindows: "Windows · PowerShell",

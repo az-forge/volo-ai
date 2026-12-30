@@ -80,34 +80,33 @@ the Python worker as a Tauri sidecar and stores model/audio data locally.
   tagged notes.
 - `apps/web/app/(default)/page.tsx` redirects `/` to `/vi`; the localized
   Next.js app serves `/en` and `/vi` with matching document languages and
-  metadata. Its download page supports the same macOS ARM64, Windows x64, and
-  Linux x64 targets as the release workflow.
+  metadata. Its install section covers the same macOS ARM64, Windows x64, and
+  Linux x64 targets as the release workflow, through `install.sh` and
+  `install.ps1`.
 - Both website root layouts load `https://umami.n2q.site/script.js` through
   Next.js Script with `afterInteractive` and website ID
   `8211b2f9-c053-475c-a0fb-a4b18f551ba0` for web analytics.
-- Website download links emit the `download` Umami event with platform and
-  installer format properties. The homepage download CTAs, hero GitHub link,
-  and latest release-notes link also emit named click events.
+- The header, hero, closing and changelog install buttons all scroll to the
+  homepage install section and emit `download_section_click` with their
+  location. The hero GitHub link and latest release-notes link also emit
+  named click events. The site links no installer files.
 - The website's Node.js server reads the latest stable release from the public
   GitHub Releases API and caches metadata for five minutes. It validates the
   release tag, notes URL, asset names, formats, sizes, and direct GitHub asset
-  URLs before rendering download links. GitHub's no-release response, API
-  failures, and platforms without a matching asset have separate localized
-  states; valid links point directly to GitHub installer assets. Its asset-name
+  URLs; the homepage shows the latest tag, date and notes link beside the
+  install commands. GitHub's no-release response and API failures have
+  separate localized states. Its asset-name
   filter ignores the auxiliary CUDA manifest and payload parts, plus
   `latest.json`, the installer scripts, and the curl-only `.app.tar.gz` archive.
 - The website also serves localized `/en/changelog` and `/vi/changelog` pages
   whose entries come from the repository-root `changelog.md`. Strict
   `## vMAJOR.MINOR.PATCH` headings delimit entries in file order; invalid
-  headings are ignored and a duplicate version keeps only its first entry. For
-  each entry tag, the server queries the GitHub Releases API for that exact tag
-  with a five-second timeout and five-minute cache, requires a stable
-  non-draft release, and validates installer asset names, formats, sizes, and
-  direct GitHub asset URLs. Notes render Markdown with raw HTML, authored
-  links, and images disabled, so the only outbound links on the page are
-  version-matched installer downloads; a missing release, an empty asset list,
-  or an API failure keeps the notes visible with a localized no-installer
-  status. Next.js output tracing ships `changelog.md` with the
+  headings are ignored and a duplicate version keeps only its first entry.
+  Notes render Markdown with raw HTML, authored links, and images disabled.
+  Entries list no installer files; a button near the top links to the
+  homepage install commands, which always install the latest release. Each
+  entry has its tag as an anchor id. `getReleaseForTag` in `lib/releases.ts`
+  still validates a tag's release assets but no page renders them. Next.js output tracing ships `changelog.md` with the
   server-rendered route, and a missing or unreadable file is an application
   error. The tagged root `release.md` remains the per-tag notes source for the
   release workflow.
@@ -293,7 +292,7 @@ Public video-link transcription to SRT is documented in
 | Desktop settings | `App.tsx` and `i18n.ts` expose General, Model, Storage, and MCP tabs; General supports manual stable-release checks and public GitHub Ideas/Star links, Linux x64 Model settings manage the optional NVIDIA sidecar, and Logs exports local diagnostics; MCP generates copyable client-specific setup for Codex CLI, Claude Code, Claude Desktop, Cursor, VS Code / GitHub Copilot, and Zed using the app-data path |
 | Video transcription | `transcribe_video` validates approved public video hosts, fetches audio with yt-dlp into a temporary directory, normalizes with bundled FFmpeg, runs `Engine.transcribe_with_timestamps` on the Whisper-only pipeline, and returns transcript + SRT for the Transcribe view's native save flow |
 | Desktop shell | React UI, Tauri plugins, JSONL sidecar, optional Linux CUDA worker, and target-matched audio.cpp CLI |
-| Public download site | `apps/web` serves English and Vietnamese product/download, feature overview, and changelog pages, reads versioned notes from the root `changelog.md`, resolves validated stable GitHub Releases, and exposes only direct installer URLs for downloads |
+| Public download site | `apps/web` serves English and Vietnamese product/download, feature overview, and changelog pages, reads versioned notes from the root `changelog.md`, resolves validated stable GitHub Releases, and points every install action at the one-line install commands |
 
 ## Data and dependencies
 

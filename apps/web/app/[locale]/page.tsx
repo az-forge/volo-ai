@@ -9,25 +9,19 @@ import {
   IconInfo,
   IconRelease,
   IconSpark,
+  IconTerminal,
 } from "@/components/icons";
 import { HeroScene } from "@/components/hero-scene";
 import { AppShowcase } from "@/components/app-showcase";
 import { InstallCommand } from "@/components/install-command";
-import { SmartDownload, type PrimaryAsset } from "@/components/smart-download";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
-import { formatBytes, getLatestRelease, GITHUB_REPOSITORY, PLATFORM_KEYS, type PlatformKey } from "@/lib/releases";
+import { getLatestRelease, GITHUB_REPOSITORY } from "@/lib/releases";
 import { copy, isLocale } from "@/lib/site-copy";
 
 type PageProps = { params: Promise<{ locale: string }> };
 
 const INSTALL_SH = `curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh | sh`;
 const INSTALL_PS1 = `irm https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.ps1 | iex`;
-
-const PREFERRED_FORMATS: Record<PlatformKey, string[]> = {
-  macos_arm64: [".dmg"],
-  windows_x64: [".exe", ".msi"],
-  linux_x64: [".appimage", ".deb"],
-};
 
 const workflowBars = [20, 36, 28, 58, 42, 70, 48, 82, 55, 96, 62, 76, 43, 88, 54, 72, 34, 64, 41, 80, 52, 68, 30, 48, 24, 56, 34, 66, 39, 58, 26, 44];
 
@@ -50,28 +44,10 @@ export default async function LocaleHomePage({ params }: PageProps) {
     }).format(new Date(release.publishedAt));
   }
 
-  const primaryAssets: Partial<Record<PlatformKey, PrimaryAsset>> = {};
-  if (release.kind === "available") {
-    for (const key of PLATFORM_KEYS) {
-      const asset = PREFERRED_FORMATS[key]
-        .map((format) => release.platforms[key].find((item) => item.format === format))
-        .find(Boolean);
-      if (asset) primaryAssets[key] = { url: asset.url, format: asset.format, size: formatBytes(asset.size, locale) };
-    }
-  }
-  const platformNames = Object.fromEntries(
-    PLATFORM_KEYS.map((key) => [key, text.platforms[key].name]),
-  ) as Record<PlatformKey, string>;
-  const smartDownload = (location: "hero" | "cta") => (
-    <SmartDownload
-      assets={primaryAssets}
-      names={platformNames}
-      version={release.kind === "available" ? release.tag : null}
-      fallbackLabel={text.heroAction}
-      downloadForLabel={text.heroDownloadFor}
-      otherLabel={text.heroOtherSystems}
-      location={location}
-    />
+  const installButton = (location: "hero" | "cta") => (
+    <a className="button button-primary" href="#downloads" data-umami-event="download_section_click" data-umami-event-location={location}>
+      <IconTerminal /> {text.heroAction}
+    </a>
   );
 
   return (
@@ -93,7 +69,7 @@ export default async function LocaleHomePage({ params }: PageProps) {
             </h1>
             <p className="hero-description">{text.heroBody}</p>
             <div className="hero-actions">
-              {smartDownload("hero")}
+              {installButton("hero")}
               <a className="button button-secondary" href={`https://github.com/${GITHUB_REPOSITORY}`} data-umami-event="github_click" data-umami-event-location="hero">
                 <IconGithub /> {text.sourceAction}
               </a>
@@ -289,7 +265,7 @@ export default async function LocaleHomePage({ params }: PageProps) {
             <h2 id="cta-title">{text.ctaTitle}</h2>
             <p>{text.ctaBody}</p>
             <div className="hero-actions">
-              {smartDownload("cta")}
+              {installButton("cta")}
               <a className="button button-ghost" href={`https://github.com/${GITHUB_REPOSITORY}`} data-umami-event="github_click" data-umami-event-location="cta">
                 <IconGithub /> {text.sourceAction}
               </a>
